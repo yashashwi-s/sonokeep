@@ -63,6 +63,8 @@ public struct OnboardingSheetView: View {
 
     @State private var isCheckingAppleMusic: Bool = false
     @State private var isApplyingAppleMusicImport: Bool = false
+    /// How far reading Library.xml or the import is.
+    @State private var appleMusicWork: RunningWork.Item?
     @State private var pendingAppleMusicResult: AppleMusicDirectImportResult?
     @State private var appleMusicCompletedSummary: String?
     @State private var appleMusicError: String?
@@ -200,8 +202,10 @@ public struct OnboardingSheetView: View {
                 Spacer(minLength: SKTokens.space8)
 
                 if isCheckingAppleMusic || isApplyingAppleMusicImport {
-                    ProgressView()
-                        .controlSize(.small)
+                    if appleMusicWork == nil {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
                 } else {
                     Button("Import") {
                         inspectAppleMusicLibrary()
@@ -211,6 +215,9 @@ public struct OnboardingSheetView: View {
                     .disabled(isAddingFolders || isLoadingDemo)
                 }
             }
+
+            SheetWorkRow(item: $appleMusicWork)
+                .padding(.leading, 34)
 
             if let pending = pendingAppleMusicResult {
                 appleMusicPreviewPanel(pending)
@@ -428,15 +435,21 @@ public struct OnboardingSheetView: View {
         appleMusicCompletedSummary = nil
         pendingAppleMusicResult = nil
 
+        let counter = WorkCounter()
+        appleMusicWork = RunningWork.Item(String(localized: "Reading…"), counter: counter)
+
         Task {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try AppleMusicDirectLibraryImporter.importFromXML(from: xmlURL, sourceID: nil)
+                    try AppleMusicDirectLibraryImporter.importFromXML(from: xmlURL, sourceID: nil) { try counter.count($0, of: $1) }
                 }.value
                 pendingAppleMusicResult = result
+            } catch is CancellationError {
+                // Nothing was changed, and the button is there again.
             } catch {
                 appleMusicError = error.plainText
             }
+            appleMusicWork = nil
             isCheckingAppleMusic = false
         }
     }
@@ -475,9 +488,17 @@ public struct OnboardingSheetView: View {
     }
 
     private func saveAppleMusicImport(_ preview: AppleMusicDirectImportResult) async {
-        defer { isApplyingAppleMusicImport = false }
+        // The strip of the window too: the first songs of the folder can have closed this page.
+        let running = appState.musicRoot.runningWork
+        let counter = running.begin(String(localized: "Importing…"))
+        appleMusicWork = RunningWork.Item(String(localized: "Importing…"), counter: counter)
+        defer {
+            isApplyingAppleMusicImport = false
+            appleMusicWork = nil
+            running.end(counter)
+        }
         do {
-            let summary = try await appState.applyAppleMusicDirectImport(preview)
+            let summary = try await appState.applyAppleMusicDirectImport(preview) { try counter.count($0, of: $1) }
             let trackDetail = summary.mergedExistingCount > 0
                 ? String(localized: "\(summary.addedNewCount.formatted()) added, \(summary.mergedExistingCount.formatted()) merged")
                 : countText(summary.addedNewCount, "song")
@@ -488,6 +509,8 @@ public struct OnboardingSheetView: View {
             appState.savePreferences()
             appState.showToast(String(localized: "Apple Music Imported"), detail: trackDetail)
             completeOnboarding()
+        } catch is CancellationError {
+            appState.showToast(String(localized: "Stopped"))
         } catch {
             appleMusicError = error.plainText
             // The first songs of the folder have closed this page already, and nobody would hear of it.

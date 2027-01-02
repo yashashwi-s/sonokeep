@@ -1777,18 +1777,22 @@ public final class NewMusicInboxService: @unchecked Sendable {
     /// P1-A: Undoes a list of file moves resiliently, skipping entries already reverted on disk,
     /// restoring beside colliding files that arrived in the Inbox again, and collecting any
     /// remaining per-file failures instead of wedging the undo stack on the first error.
-    /// `back` holds the library places of the files that are in the Inbox again.
+    /// `back` holds the library places of the files that are in the Inbox again. `moved` gets every file that moves here.
+    /// It ends only when `onFile` throws, which it hears before each file.
     private static func undoMovesResiliently(
         _ moves: [FileMoveRecord],
         places: [String: String],
         withoutFile: Set<String>,
         destinationRoot: String?,
-        policy: TagWritePolicy
-    ) -> (errors: [Error], back: Set<String>) {
+        policy: TagWritePolicy,
+        moved: inout [FileMoveRecord],
+        onFile: () throws -> Void = {}
+    ) throws -> (errors: [Error], back: Set<String>) {
         let fm = FileManager.default
         var errors: [Error] = []
         var back = Set<String>()
         for move in moves.reversed() {
+            try onFile()
             if move.destinationPath == move.sourcePath { continue }
             let dstExists = fm.fileExists(atPath: move.destinationPath)
             let srcExists = fm.fileExists(atPath: move.sourcePath)
@@ -1816,6 +1820,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
             do {
                 _ = try FileOrganizer.undoMoves([effectiveMove], policy: policy)
                 back.insert(move.destinationPath)
+                moved.append(FileMoveRecord(
+                    trackID: move.trackID, sourcePath: effectiveMove.destinationPath, destinationPath: effectiveMove.sourcePath
+                ))
             } catch {
                 errors.append(error)
             }
@@ -1826,11 +1833,15 @@ public final class NewMusicInboxService: @unchecked Sendable {
     /// Undoes the most recent "File into Library" batch in this session, moving every track and sidecar
     /// back to its original watch/staging location in reverse order.
     /// With `library` it is the last one of that library, with `filing` only the one that holds this transaction.
+    ///
+    /// `onProgress` hears how many files are back and how many there are. When it throws, those that are back return to the
+    /// library, the filing stays as it was, and the same error is thrown.
     @discardableResult
     public func undoLastFiling(
         policy: TagWritePolicy = .canWriteTags,
         library: String? = nil,
-        filing: UUID? = nil
+        filing: UUID? = nil,
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> [InboxFilingTransaction] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to undo inbox filing while in read-only mode"))
@@ -1852,15 +1863,32 @@ public final class NewMusicInboxService: @unchecked Sendable {
         for tx in batch {
             withoutFile.formUnion(Self.placesWithoutFile(tx.sidecarMoves + tx.trackMoves, destinationRoot: tx.destinationRoot))
         }
+        let fileCount = batch.reduce(0) { $0 + $1.sidecarMoves.count + $1.trackMoves.count }
+        var filesDone = 0
+        var moved: [FileMoveRecord] = []
+        var newDirs: [URL] = []
+        let onFile: () throws -> Void = {
+            try onProgress?(filesDone, fileCount)
+            filesDone += 1
+        }
         for tx in batch.reversed() {
             // Looked up once for the whole album, before the first file moves.
             let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
-            let sidecars = Self.undoMovesResiliently(
-                tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
-            )
-            let songs = Self.undoMovesResiliently(
-                tx.trackMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
-            )
+            let folders = Set((tx.sidecarMoves + tx.trackMoves).map { URL(fileURLWithPath: $0.sourcePath).deletingLastPathComponent() })
+            newDirs += folders.flatMap { FileOrganizer.missingDirectories(upTo: $0) }
+            let sidecars: (errors: [Error], back: Set<String>), songs: (errors: [Error], back: Set<String>)
+            do {
+                sidecars = try Self.undoMovesResiliently(
+                    tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy,
+                    moved: &moved, onFile: onFile
+                )
+                songs = try Self.undoMovesResiliently(
+                    tx.trackMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy,
+                    moved: &moved, onFile: onFile
+                )
+            } catch {
+                throw FileOrganizer.puttingBack(moved, newDirs: newDirs, after: error)
+            }
             let txErrors = sidecars.errors + songs.errors
             collectedErrors.append(contentsOf: txErrors)
             var marked = tx
@@ -1874,6 +1902,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 if !marked.filedTracks.isEmpty { partlyUndone.append(marked) }
             }
         }
+
+        // Nothing is left to stop.
+        if fileCount > 0 { try? onProgress?(fileCount, fileCount) }
 
         let undoneIDs = Set(undoneBatch.map(\.id))
         stateLock.withLock { state in
@@ -1912,11 +1943,12 @@ public final class NewMusicInboxService: @unchecked Sendable {
 
         let places = Self.restorePlaces(for: tx.sidecarMoves + tx.trackMoves, fileManager: .default)
         let withoutFile = Self.placesWithoutFile(tx.sidecarMoves + tx.trackMoves, destinationRoot: tx.destinationRoot)
-        let sidecars = Self.undoMovesResiliently(
-            tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
+        var moved: [FileMoveRecord] = []
+        let sidecars = try Self.undoMovesResiliently(
+            tx.sidecarMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy, moved: &moved
         )
-        let songs = Self.undoMovesResiliently(
-            tx.trackMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy
+        let songs = try Self.undoMovesResiliently(
+            tx.trackMoves, places: places, withoutFile: withoutFile, destinationRoot: tx.destinationRoot, policy: policy, moved: &moved
         )
         let txErrors = sidecars.errors + songs.errors
 

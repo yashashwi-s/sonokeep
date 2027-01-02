@@ -883,7 +883,7 @@ public struct SidebarView: View {
                     .font(SKTokens.bodyFont(textSize, weight: selected ? .semibold : .regular))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
-                Spacer(minLength: 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if badgeCount > 0 {
                     Text("\(badgeCount)")
                         .font(SKTokens.monoCaption(textSize, weight: .medium))

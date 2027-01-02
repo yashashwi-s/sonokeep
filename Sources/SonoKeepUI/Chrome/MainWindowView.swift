@@ -1616,7 +1616,7 @@ private struct FocusModeWorkspaceView: View {
                                 .buttonStyle(.plain)
                                 .help(track.isLoved ? "Unlove Track" : "Love Track")
                                 .accessibilityLabel(track.isLoved ? "Loved track" : "Love track")
-                                .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
+                                .accessibilityValue(Track.lovedWord(track.isLoved))
 
                                 PlayerStarRatingControl(
                                     rating: track.rating,

@@ -250,7 +250,7 @@ public struct HarmonicDialView: View {
                             }
 
                             if !compact {
-                                Button(appState.isAnalyzingHarmonicLibrary ? "Scanning…" : "Scan Library") {
+                                Button(appState.isAnalyzingHarmonicLibrary ? String(localized: "harmonic.scanning", defaultValue: "Scanning…") : String(localized: "Scan Library")) {
                                     appState.analyzeMissingHarmonicTracks()
                                 }
                                 .buttonStyle(.bordered)

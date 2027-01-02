@@ -2696,7 +2696,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var firstVisibleColID: String?
         private var playingIconImage: NSImage? = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: String(localized: "Now Playing"))
         private var pausedIconImage: NSImage? = NSImage(systemSymbolName: "pause.fill", accessibilityDescription: String(localized: "Paused"))
-        private var lovedIconImage: NSImage? = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: String(localized: "Loved"))
+        private var lovedIconImage: NSImage? = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: Track.lovedWord)
         private var offlineIconImage: NSImage? = NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: String(localized: "Offline Drive"))
         private var accentNSColor: NSColor = .controlAccentColor
         private var inkNSColor: NSColor = .labelColor

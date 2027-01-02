@@ -421,7 +421,7 @@ public struct TransportBarView: View {
                             .fixedSize()
                             .help(track.isLoved ? "Unlove Track" : "Love Track")
                             .accessibilityLabel(track.isLoved ? "Loved track" : "Love track")
-                            .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
+                            .accessibilityValue(Track.lovedWord(track.isLoved))
                         }
 
                         if shows(.rating) && showInlineRating {
@@ -585,7 +585,7 @@ public struct TransportBarView: View {
             .disabled(isEmptyUnplayable)
             .help(isRadioPlaying ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseHelpText))
             .accessibilityLabel(isRadioPlaying ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseAccessibilityLabel))
-            .accessibilityValue(isRadioPlaying ? String(localized: "Live") : playPauseAccessibilityValue)
+            .accessibilityValue(isRadioPlaying ? String(localized: "LIVE") : playPauseAccessibilityValue)
             .contextMenu {
                 Button("Stop Now") {
                     if isRadioPlaying {

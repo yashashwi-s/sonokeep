@@ -113,9 +113,9 @@ public enum SpectralVerdict: String, Codable, CaseIterable, Sendable, Hashable {
                 if abs(khz - khz.rounded()) < 0.05 {
                     return String(localized: "HI-RES ✓ \(Int(clamped: khz.rounded()))k")
                 }
-                return shownNumber("HI-RES ✓ %.1fk", khz)
+                return String(localized: "HI-RES") + shownNumber(" ✓ %.1fk", khz)
             }
-            return "HI-RES ✓"
+            return String(localized: "HI-RES") + " ✓"
         case .inconclusive:
             return "? CHECK"
         case .upsampled44to48:
@@ -132,9 +132,9 @@ public enum SpectralVerdict: String, Codable, CaseIterable, Sendable, Hashable {
             return String(localized: "⚠ PROBABLY LOSSY")
         case .lossy:
             if let cutoff = cutoffHz, cutoff > 0 {
-                return shownNumber("LOSSY · %.1f kHz", cutoff / 1000.0)
+                return String(localized: "LOSSY") + shownNumber(" · %.1f kHz", cutoff / 1000.0)
             }
-            return "LOSSY"
+            return String(localized: "LOSSY")
         }
     }
 }

@@ -323,7 +323,7 @@ public struct LibraryManagerSheetView: View {
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
                     if isCurrent {
-                        Text("Current")
+                        Text(String(localized: "library.current", defaultValue: "Current"))
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(palette.accentText)
                             .padding(.horizontal, 7)

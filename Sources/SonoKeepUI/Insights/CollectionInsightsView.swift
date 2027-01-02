@@ -746,10 +746,17 @@ public struct CollectionInsightsView: View {
     }
 
     private var age: some View {
-        HStack(spacing: 3) {
-            Text("Updated")
-            Text(snapshot.computedAt, style: .relative)
-            Text("ago")
+        let old = snapshot.computedAt.addingTimeInterval(5)
+        return TimelineView(.explicit([snapshot.computedAt, old])) { time in
+            if time.date < old {
+                Text("Updated just now")
+            } else {
+                HStack(spacing: 3) {
+                    Text("Updated")
+                    Text(snapshot.computedAt, style: .relative)
+                    Text("ago")
+                }
+            }
         }
         .font(SKTokens.monoCaption(textSize))
         .foregroundStyle(palette.tertiaryInk)
@@ -850,7 +857,7 @@ public struct CollectionInsightsView: View {
         let peakBucket = items.max(by: { $0.trackCount < $1.trackCount })
         let nonZeroItems = items.filter { $0.trackCount > 0 }
         return insightCard(
-            title: String(localized: "Resolution"),
+            title: String(localized: "sound.resolution", defaultValue: "Resolution"),
             subtitle: String(localized: "Bit depth and sample rate"),
             trailing: {
                 if !nonZeroItems.isEmpty {
@@ -917,7 +924,7 @@ public struct CollectionInsightsView: View {
                 SKBarChartAXDescriptor(
                     title: String(localized: "Resolution breakdown"),
                     summary: peakBucket.map { String(localized: "Most common resolution: \($0.kind.displayLabel) with \(countText($0.trackCount, "track")).") } ?? String(localized: "No tracks."),
-                    categoryAxisTitle: String(localized: "Resolution"),
+                    categoryAxisTitle: String(localized: "sound.resolution", defaultValue: "Resolution"),
                     valueAxisTitle: String(localized: "Tracks"),
                     valueUnitSuffix: String(localized: " tracks"),
                     points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }

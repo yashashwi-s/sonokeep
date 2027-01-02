@@ -21,6 +21,7 @@ struct RunningWorkStrip: View {
                     .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                 ForEach(work.shown.prefix(Self.mostRows)) { item in
                     RunningWorkRow(item: item, windowVisible: windowVisible) { work.stop(item.id) }
+                        .padding(.horizontal, SKTokens.space12)
                         .frame(height: Self.rowHeight)
                 }
             }
@@ -61,7 +62,6 @@ private struct RunningWorkRow: View {
                     .fixedSize()
             }
         }
-        .padding(.horizontal, SKTokens.space12)
     }
 
     @ViewBuilder
@@ -85,6 +85,28 @@ private struct RunningWorkRow: View {
                     .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+/// The same line inside a sheet, which covers the strip of its window.
+struct SheetWorkRow: View {
+    @Binding var item: RunningWork.Item?
+    @State private var isShown = false
+
+    var body: some View {
+        if let item {
+            RunningWorkRow(item: item, windowVisible: true) {
+                item.counter.requestStop()
+                self.item?.isStopping = true
+            }
+            .frame(height: RunningWorkStrip.rowHeight)
+            .opacity(isShown ? 1 : 0)
+            .task(id: item.id) {
+                isShown = false
+                try? await Task.sleep(for: .seconds(RunningWork.quietTime))
+                isShown = true
             }
         }
     }

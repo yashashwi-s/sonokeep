@@ -420,7 +420,7 @@ public struct MobileListeningJournalView: View {
         return LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
             stat("Completed Plays", value: summary.completedPlays.formatted())
             if summary.skippedPlays > 0 {
-                stat("Skipped", value: summary.skippedPlays.formatted())
+                stat("journal.skippedCount", value: summary.skippedPlays.formatted())
             }
             stat("Listening Time", value: duration(summary.totalListeningSeconds))
             stat("Current Streak", value: dayCount(summary.currentStreakDays))

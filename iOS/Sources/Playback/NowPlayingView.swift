@@ -1071,7 +1071,7 @@ private struct NowPlayingStage: View {
                 await controller.toggleLoveCurrentTrack()
                 guard controller.currentTrack?.id == trackID, controller.isCurrentTrackLoved == loved else { return }
                 MobileHaptics.loveToggled(isLoved: loved, reduceMotion: reduceMotion)
-                feedback = ArtworkFeedback(text: loved ? String(localized: "Loved") : String(localized: "Removed from Loved"),
+                feedback = ArtworkFeedback(text: loved ? Track.lovedWord : String(localized: "Removed from Loved"),
                                            symbol: loved ? "heart.fill" : "heart")
             }
         case .addBookmark:

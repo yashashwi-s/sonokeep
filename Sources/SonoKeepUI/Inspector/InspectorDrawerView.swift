@@ -1625,9 +1625,9 @@ private struct InspectorTagsEditorTab: View {
                             .foregroundStyle(isLoved ? palette.accent : palette.secondaryInk)
                     }
                     .buttonStyle(.plain)
-                    .help(isLoved ? "Loved" : "Mark as Loved")
+                    .help(isLoved ? Track.lovedWord : String(localized: "Mark as Loved"))
                     .accessibilityLabel(isLoved ? "Remove Loved status" : "Mark as Loved")
-                    .accessibilityValue(isLovedMixed ? "Mixed" : (isLoved ? "Loved" : "Not loved"))
+                    .accessibilityValue(isLovedMixed ? String(localized: "Mixed") : Track.lovedWord(isLoved))
                 }
             }
 
@@ -2984,7 +2984,7 @@ private extension ArtworkKind {
     var shortTabLabel: String {
         switch self {
         case .frontCover: return String(localized: "Front")
-        case .backCover: return String(localized: "Back")
+        case .backCover: return String(localized: "cover.back", defaultValue: "Back")
         case .booklet: return String(localized: "Booklet")
         case .media: return String(localized: "Media")
         default: return displayName

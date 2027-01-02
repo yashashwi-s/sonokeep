@@ -1132,6 +1132,8 @@ extension AppState {
                         target.folderWatcher.suppressPath(move.destinationPath, duration: suppressSeconds)
                     }
                     let orderedMoves = Self.orderedMovesForRedo(movesToReplay)
+                    let work = target.runningWork.begin(String(localized: "Moving files…"), total: orderedMoves.count)
+                    defer { target.runningWork.end(work) }
                     do {
                         completedMoves = try await Task.detached(priority: .userInitiated) {
                             try FileOrganizer.executeMoves(
@@ -1139,9 +1141,14 @@ extension AppState {
                                 createDirectories: true,
                                 removeEmptySourceDirs: false,
                                 policy: policy,
-                                preserveAlbumSidecars: false
+                                preserveAlbumSidecars: false,
+                                onProgress: { try work.count($0, of: $1) }
                             )
                         }.value
+                    } catch is CancellationError {
+                        target.showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
+                        reofferAfterFailure()
+                        return false
                     } catch {
                         if target.activeLibraryGeneration == expectedLibraryGen {
                             target.showToast(String(localized: "Tag Write Failed"), detail: error.plainText, isError: true)
@@ -1379,12 +1386,9 @@ extension AppState {
             let snapshotUpdatedByID = (try? await database.fetchSnapshotUpdatedTracks(transactionID: transaction.id)) ?? [:]
             guard self.activeLibraryGeneration == startLibraryGen else { return false }
             let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
-            // Half an undo helps nobody, so it cannot be stopped.
-            let work = runningWork.begin(
-                String(localized: "Undoing “\(transaction.operationName)”…"),
-                total: requiresDiskRestore ? transaction.snapshots.count : nil,
-                canStop: false
-            )
+            // Half an undo helps nobody. Files that only move can all return, but tags that are written cannot be stopped.
+            let onlyMoves = !transaction.fileMoves.isEmpty && transaction.snapshots.allSatisfy { $0.rawTagBackupPath == nil }
+            let work = runningWork.begin(String(localized: "Undoing “\(transaction.operationName)”…"), canStop: onlyMoves)
             defer { runningWork.end(work) }
             var restored: [Track]
             var restoreErrors: [String] = []
@@ -1417,9 +1421,10 @@ extension AppState {
                 for snap in transaction.snapshots {
                     folderWatcher.suppressPath(snap.filePath, duration: 5.0)
                 }
+                let suppressSeconds = max(5.0, Double(transaction.fileMoves.count) * 0.5)
                 for move in transaction.fileMoves {
-                    folderWatcher.suppressPath(move.sourcePath, duration: 5.0)
-                    folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
+                    folderWatcher.suppressPath(move.sourcePath, duration: suppressSeconds)
+                    folderWatcher.suppressPath(move.destinationPath, duration: suppressSeconds)
                 }
                 let writer = safeTagWriter
                 let policy = preferences.tagWritePolicy
@@ -1443,7 +1448,7 @@ extension AppState {
                         }
                     }
                     return try writer.restoreTransactionCollectingErrors(located, policy: policy, editedTracks: snapshotUpdatedByID) {
-                        work.set(done: $0)
+                        try work.count($0, of: $1)
                     }
                 }.value
                 guard self.activeLibraryGeneration == startLibraryGen else { return false }
@@ -1549,6 +1554,9 @@ extension AppState {
             }
             showToast(String(localized: "Snapshot Restored"), detail: String(localized: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)"))
             return true
+        } catch is CancellationError {
+            showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
+            return false
         } catch {
             showToast(String(localized: "Restore Failed"), detail: error.plainText, isError: true)
             return false

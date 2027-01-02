@@ -94,7 +94,7 @@ public struct ListeningJournalView: View {
                             streakChip(String(localized: "Skips"), "\(summary.skippedPlays)")
                         }
                         if let peak = summary.peakHourOfDay {
-                            streakChip(String(localized: "Peak"), String(format: "%02d:00", peak))
+                            streakChip(String(localized: "journal.peakHour", defaultValue: "Peak"), String(format: "%02d:00", peak))
                         }
                         Spacer()
                         Menu("Export…") {
@@ -152,7 +152,7 @@ public struct ListeningJournalView: View {
                                                 .foregroundStyle(palette.ink)
                                                 .lineLimit(1)
                                             if !entry.completed {
-                                                Text("Skipped")
+                                                Text(String(localized: "journal.skipped", defaultValue: "Skipped"))
                                                     .font(.system(size: 9, weight: .medium))
                                                     .foregroundStyle(palette.secondaryInk)
                                                     .padding(.horizontal, 4)

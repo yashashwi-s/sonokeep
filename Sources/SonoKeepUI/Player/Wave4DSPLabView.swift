@@ -268,7 +268,7 @@ public struct Wave4DSPLabView: View {
                 .disabled(!usesGain || isProtectedOrBlind)
                 .opacity(usesGain ? 1.0 : 0.45)
                 .accessibilityLabel("Band \(index + 1) gain")
-                .accessibilityValue(usesGain ? shownNumber("%+.1f decibels", band.gainDb) : String(localized: "Gain locked"))
+                .accessibilityValue(usesGain ? String(localized: "\(shownNumber("%+.1f", band.gainDb)) decibels") : String(localized: "Gain locked"))
                 Text(usesGain ? shownNumber("%+.1f dB", band.gainDb) : "—")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
