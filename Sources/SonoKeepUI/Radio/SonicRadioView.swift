@@ -566,8 +566,9 @@ public struct SonicRadioView: View {
                 .padding(.horizontal, SKTokens.space12)
                 .padding(.top, SKTokens.space8)
                 .padding(.bottom, SKTokens.space12)
+                .frame(minWidth: 160, alignment: .leading)
             }
-            .frame(width: 160, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
             .background(palette.surface)
             .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
             .overlay(

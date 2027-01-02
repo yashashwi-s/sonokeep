@@ -677,7 +677,7 @@ private struct GeneralSettingsPane: View {
                     label: String(localized: "Onboarding & Sample Collection"),
                     subtitle: String(localized: "Reopen the guided setup assistant or load the offline sample library.")
                 ) {
-                    HStack(spacing: 8) {
+                    SettingsRowButtons {
                         Button("Open Setup Assistant…") {
                             appState.bringFirstWindowToFront()
                             appState.openSetupAssistant()
@@ -2952,7 +2952,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                     label: String(localized: "Workstation Setup (.sksetup)"),
                     subtitle: String(localized: "Back up or move themes, layouts, smart playlists, virtual tags, and shortcuts in one credential-free file.")
                 ) {
-                    HStack(spacing: 8) {
+                    SettingsRowButtons {
                         Button("Export .sksetup…") {
                             appState.presentExportPortableSetupPanel()
                         }

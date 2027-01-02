@@ -526,7 +526,7 @@ public struct AudioDevicePickerView: View {
                         .foregroundStyle(palette.ink)
                         .help("For headphones. Lets each ear hear a little of the other channel, as it would with speakers.")
                     Spacer()
-                    Picker("Crossfeed", selection: Binding<CrossfeedPreset?>(
+                    let crossfeedPicker = Picker("Crossfeed", selection: Binding<CrossfeedPreset?>(
                         get: { settingsBinding.wrappedValue.crossfeedOverride },
                         set: { newPreset in
                             var s = settingsBinding.wrappedValue
@@ -540,9 +540,9 @@ public struct AudioDevicePickerView: View {
                             Text(shortCrossfeedLabel(preset)).tag(CrossfeedPreset?.some(preset))
                         }
                     }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .frame(width: embedded ? 180 : 150, alignment: .trailing)
+                    WideEnough(minWidth: embedded ? 180 : 150) {
+                        crossfeedPicker.pickerStyle(.menu).labelsHidden()
+                    }
                 }
 
                 HStack(alignment: .center, spacing: 12) {

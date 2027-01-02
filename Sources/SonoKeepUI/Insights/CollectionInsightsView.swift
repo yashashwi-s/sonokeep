@@ -746,10 +746,17 @@ public struct CollectionInsightsView: View {
     }
 
     private var age: some View {
-        HStack(spacing: 3) {
-            Text("Updated")
-            Text(snapshot.computedAt, style: .relative)
-            Text("ago")
+        let old = snapshot.computedAt.addingTimeInterval(5)
+        return TimelineView(.explicit([snapshot.computedAt, old])) { time in
+            if time.date < old {
+                Text("Updated just now")
+            } else {
+                HStack(spacing: 3) {
+                    Text("Updated")
+                    Text(snapshot.computedAt, style: .relative)
+                    Text("ago")
+                }
+            }
         }
         .font(SKTokens.monoCaption(textSize))
         .foregroundStyle(palette.tertiaryInk)
