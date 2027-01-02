@@ -2121,7 +2121,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         startAtSeconds: Double = 0.0,
         startPaused: Bool = false,
         privateAudition: Bool = false,
-        auditionGainTrimDb: Double = 0.0
+        auditionGainTrimDb: Double = 0.0,
+        preserveInterruptionState: Bool = false
     ) async throws {
         try await playInternal(
             track: track,
@@ -2130,7 +2131,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             startPaused: startPaused,
             privateAudition: privateAudition,
             auditionGainTrimDb: auditionGainTrimDb,
-            preserveInterruptionState: false
+            preserveInterruptionState: preserveInterruptionState
         )
     }
 
@@ -2698,6 +2699,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             wasPlayingBeforeInterruption = false
             outputLeftDuringInterruption = false
             isInterrupted = false
+            opensPaused = false
             status = .playing
             startPollTimer()
             signalDecodeWake()
@@ -4515,11 +4517,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
+    /// Marks an already-active interruption so playback resumes automatically if iOS ends it with `.shouldResume`.
+    public func resumeWhenCurrentInterruptionEnds() {
+        guard isInterrupted, !outputLeftDuringInterruption else { return }
+        wasPlayingBeforeInterruption = true
+    }
+
     private func resumeAfterInterruption() {
         isTryingToResumeAfterInterruption = true
         resume()
         isTryingToResumeAfterInterruption = false
-        if status == .playing {
+        if status == .playing || (isOpeningSong && !opensPaused) {
             onInterruptionStateChanged?(false)
             return
         }

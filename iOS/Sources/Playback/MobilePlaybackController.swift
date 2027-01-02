@@ -1599,6 +1599,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     public func pausePlayback() {
         guard !hasPrivateAudition && !engine.isPrivateAuditionActive else { return }
+        pauseIntentCount &+= 1
         recordListeningWallClockTick()
         flushPendingHearingDoseIfNeeded(force: true)
         pauseSleepTimerCountdownIfNeeded()
@@ -4764,13 +4765,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return UserFacingErrorFormatter.format(error, fallback: String(localized: "This song couldn't be played."))
     }
 
+    /// Incremented whenever the user pauses or headphones disconnect, so an in-flight advance stays paused.
+    private var pauseIntentCount: UInt64 = 0
+
     private func startPlayingCurrentQueueIndex(
         startAtSeconds: Double,
         startPaused: Bool,
         autoSkipMissingCount: Int = 0,
-        waitingPlace: QueuePlace? = nil
+        waitingPlace: QueuePlace? = nil,
+        preserveInterruptionState: Bool = false
     ) async {
         guard queue.indices.contains(currentQueueIndex) else { return }
+        let pauseMarkAtEntry = pauseIntentCount
+        let wasInterruptedAtEntry = engine.isInterrupted
         var skipsLeft = autoSkipMissingCount
         /// When music is moving on by itself, a missing, damaged or unsupported song is skipped so the music goes on.
         func skippedToNextSong() async -> Bool {
@@ -4786,7 +4793,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 startAtSeconds: 0.0,
                 startPaused: startPaused,
                 autoSkipMissingCount: skipsLeft - 1,
-                waitingPlace: waitingPlace
+                waitingPlace: waitingPlace,
+                preserveInterruptionState: preserveInterruptionState
             )
             return true
         }
@@ -4882,8 +4890,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }()
         engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: track, next: next)
 
+        let pausedWhileWaiting = !startPaused && (pauseIntentCount != pauseMarkAtEntry)
+        let interruptedWhileWaiting = !startPaused && !wasInterruptedAtEntry && engine.isInterrupted
+        let effectiveStartPaused = startPaused || pausedWhileWaiting || interruptedWhileWaiting
+        let effectivePreserveInterruption = preserveInterruptionState || interruptedWhileWaiting
+        if interruptedWhileWaiting && !pausedWhileWaiting {
+            engine.resumeWhenCurrentInterruptionEnds()
+        }
+
         loadArtworkAndLyricsAsync(for: track)
-        isPlaying = !startPaused
+        isPlaying = !effectiveStartPaused
         // The song before may have been the last one of a sleep timer. This one ends as the timer wants it now.
         applyStopAtEnd(next: rawNext)
 
@@ -4892,7 +4908,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 track: track,
                 nextTrack: (sleepTimerEndOfSong || skipPreloadForSideBreak) ? nil : next,
                 startAtSeconds: position,
-                startPaused: startPaused
+                startPaused: effectiveStartPaused,
+                preserveInterruptionState: effectivePreserveInterruption
             )
             guard generation == playbackGeneration else { return }
             // The queue may have changed while the file was opened. The song prepared to follow has to be the new one.
@@ -4915,6 +4932,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             playSessionLastTickWallTime = actuallyPlaying ? Date() : nil
             if albumSessionController.isSessionActive {
                 albumSessionController.handleTrackStarted(track, telemetry: telemetry)
+                if !actuallyPlaying {
+                    albumSessionController.handlePaused()
+                }
             }
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
             persistActiveSavedQueueSnapshotAsync()
@@ -5133,9 +5153,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         engine.onStreamCompleted = { [weak self] in
             guard let self else { return }
             let generation = self.playbackGeneration
+            let pauseMark = self.pauseIntentCount
             Task { @MainActor in
                 guard generation == self.playbackGeneration else { return }
-                await self.handleStreamCompleted()
+                await self.handleStreamCompleted(pauseMarkBeforeAdvance: pauseMark)
             }
         }
 
@@ -5155,6 +5176,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         engine.onHeadphonesUnplugged = { [weak self] in
             guard let self else { return }
+            self.pauseIntentCount &+= 1
             self.checkpointSession()
             self.pauseSleepTimerCountdownIfNeeded()
             if self.albumSessionController.isSessionActive {
@@ -5294,7 +5316,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         applyFormatSnapshotToTelemetry(formatSnapshot, fallbackTrack: song)
         syncEngineDSPStagesToTelemetry()
         resetPlaySession(for: song)
-        playSessionLastTickWallTime = Date()
+        playSessionLastTickWallTime = isPlaying ? Date() : nil
 
         if albumSessionController.isSessionActive {
             albumSessionController.handleTrackStarted(song, telemetry: telemetry)
@@ -5306,6 +5328,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 playbackStatus = .paused
                 albumSessionController.handlePaused()
                 albumSessionController.markPendingSideBreak(label: breakLabel)
+            } else if !isPlaying {
+                albumSessionController.handlePaused()
             }
         }
 
@@ -5330,11 +5354,18 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             syncSleepTimerLiveSnapshot()
         }
         refreshPreloadedNextTrack()
+        if !isPlaying {
+            checkpointSession()
+        }
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
         persistActiveSavedQueueSnapshotAsync()
     }
 
     func handleStreamCompleted() async {
+        await handleStreamCompleted(pauseMarkBeforeAdvance: pauseIntentCount)
+    }
+
+    private func handleStreamCompleted(pauseMarkBeforeAdvance: UInt64) async {
         let generation = playbackGeneration
         // What the end of the music writes comes after the save that its silence began.
         defer {
@@ -5435,12 +5466,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     self.sleepTimerRemainingSongs = nextCount
                 }
                 let shouldPauseForSideBreak = (pendingSideBreakLabel != nil)
+                let pausedAtSeam = (self.pauseIntentCount != pauseMarkBeforeAdvance)
+                let interruptedAtSeam = self.engine.isInterrupted
+                let shouldStartPaused = shouldPauseForSideBreak || pausedAtSeam || interruptedAtSeam
+                let preserveInterruption = interruptedAtSeam && !pausedAtSeam && !shouldPauseForSideBreak
+                if preserveInterruption {
+                    self.engine.resumeWhenCurrentInterruptionEnds()
+                }
                 await self.startPlayingCurrentQueueIndex(
                     startAtSeconds: 0.0,
-                    startPaused: shouldPauseForSideBreak,
+                    startPaused: shouldStartPaused,
                     autoSkipMissingCount: autoSkipCount,
                     waitingPlace: brokenPlace
-                        ?? QueuePlace(index: self.currentQueueIndex, trackID: next.id, seconds: 0.0)
+                        ?? QueuePlace(index: self.currentQueueIndex, trackID: next.id, seconds: 0.0),
+                    preserveInterruptionState: preserveInterruption
                 )
                 guard self.playbackStatus != .stopped else {
                     if pendingRemainingSongsAfterAdvance != nil {

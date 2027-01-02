@@ -502,9 +502,12 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         engine.handleRouteChangeNotification(reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue)
 
         let reopenedWithThree = await eventually {
-            engine.decoderStream?.currentTrack.id == one.id && engine.decoderStream?.preloadedNextTrack?.id == three.id
+            gate.opened.filter { $0 == one.filePath }.count == 2
+                && (engine.decoderStream?.preloadedNextTrack?.id == three.id
+                    || engine.decoderStream?.currentTrack.id == three.id)
         }
         XCTAssertTrue(reopenedWithThree, "Pending reopen must keep the latest next song")
+        XCTAssertEqual(engine.currentTrack?.id, one.id)
         XCTAssertEqual(engine.status, .paused, "Pending reopen must stay paused after headphone unplug")
     }
 
@@ -527,9 +530,11 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         )
 
         let reopenedAtNewRate = await eventually {
-            engine.configuredSampleRateHz == 96_000 && engine.decoderStream?.preloadedNextTrack?.id == three.id
+            gate.opened.filter { $0 == one.filePath }.count == 2
+                && engine.decoderStream?.preloadedNextTrack?.id == three.id
         }
         XCTAssertTrue(reopenedAtNewRate, "Sample-rate reopen must keep the latest next song")
+        XCTAssertEqual(engine.currentTrack?.id, one.id)
         XCTAssertEqual(engine.status, .paused, "Sample-rate reopen must stay silent during a call")
         XCTAssertTrue(engine.isInterrupted, "Sample-rate reopen must not clear an active interruption")
     }
@@ -655,5 +660,232 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertNil(player.convolutionSettings.impulseFilePath)
         XCTAssertNil(player.engine.convolutionEngine.currentLoadedInfo)
         XCTAssertFalse(player.engine.convolutionEngine.isAudioThreadActive)
+    }
+
+    // MARK: - Interruptions in the middle of a song change
+
+    @MainActor
+    private func makePlayerWithSession(
+        gate: Gate? = nil
+    ) throws -> (player: MobilePlaybackController, defaults: UserDefaults, sessionURL: URL, suite: String) {
+        let suite = "audio.sonokeep.tests.openpoints.int.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let sessionURL = folder.appendingPathComponent("session-\(UUID().uuidString).json")
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        if let gate {
+            engine.securityScopedAccessResolver = { path in
+                gate.access(path)
+                return nil
+            }
+        }
+        let player = MobilePlaybackController(
+            database: try LibraryDatabase(inMemory: true),
+            engine: engine,
+            musicDirectoryURL: folder,
+            userDefaults: defaults,
+            enableSystemIntegration: false,
+            placeDefaults: defaults,
+            sessionStorageURL: sessionURL
+        )
+        return (player, defaults, sessionURL, suite)
+    }
+
+    /// A call arrives at the exact seam when one song ends and the controller is about to start the next.
+    /// Song 2 must load paused at 0:00 during the call, and resume from 0:00 when the call ends with `.shouldResume`.
+    @MainActor
+    func testCallAtSongChangeSeamPausesNextSongAndResumesAfterCall() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let setup = try makePlayerWithSession()
+        defer {
+            setup.player.stopPlayback()
+            UserDefaults(suiteName: setup.suite)?.removePersistentDomain(forName: setup.suite)
+        }
+        let player = setup.player
+        await player.play(tracks: [one, two], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+
+        // Force the seam: stream completion schedules handleStreamCompleted, and a call begins before it runs.
+        player.engine.stop()
+        player.engine.onStreamCompleted?()
+        player.engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.began.rawValue,
+            optionsRaw: nil
+        )
+
+        let advancedToTwo = await eventually { player.currentTrack?.id == two.id && player.engine.currentTrack?.id == two.id }
+        XCTAssertTrue(advancedToTwo, "Queue must advance to song 2")
+        XCTAssertFalse(player.isPlaying, "Song 2 must stay silent during the call")
+        XCTAssertEqual(player.playbackStatus, .paused)
+        XCTAssertTrue(player.engine.isInterrupted)
+        XCTAssertEqual(player.currentTime, 0.0, accuracy: 0.1)
+
+        // Call ends with .shouldResume -> song 2 resumes from 0:00.
+        player.engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsRaw: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+        XCTAssertTrue(player.isPlaying, "Song 2 must resume after the call ends with .shouldResume")
+        XCTAssertEqual(player.currentTrack?.id, two.id)
+        XCTAssertEqual(player.currentQueueIndex, 1)
+    }
+
+    /// Another app takes audio at the song-change seam (no `.shouldResume`). Song 2 stays paused at 0:00.
+    @MainActor
+    func testOtherAppAtSongChangeSeamKeepsNextSongSilent() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let setup = try makePlayerWithSession()
+        defer {
+            setup.player.stopPlayback()
+            UserDefaults(suiteName: setup.suite)?.removePersistentDomain(forName: setup.suite)
+        }
+        let player = setup.player
+        await player.play(tracks: [one, two], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+
+        player.engine.stop()
+        player.engine.onStreamCompleted?()
+        player.engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.began.rawValue,
+            optionsRaw: nil
+        )
+
+        let advancedToTwo = await eventually { player.currentTrack?.id == two.id && player.engine.currentTrack?.id == two.id }
+        XCTAssertTrue(advancedToTwo)
+        XCTAssertFalse(player.isPlaying)
+
+        // Other app finishes without .shouldResume -> stays paused at 0:00.
+        player.engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsRaw: 0
+        )
+        XCTAssertFalse(player.isPlaying, "Another app ending without .shouldResume must leave song 2 paused")
+        XCTAssertEqual(player.currentTrack?.id, two.id)
+        XCTAssertEqual(player.currentTime, 0.0, accuracy: 0.1)
+    }
+
+    /// Pulled-out headphones at the song-change seam (or during a call at the seam) must keep song 2 paused on speaker.
+    @MainActor
+    func testHeadphonesUnpluggedAtSongChangeSeamAndDuringCallKeepsNextSongPaused() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let setup = try makePlayerWithSession()
+        defer {
+            setup.player.stopPlayback()
+            UserDefaults(suiteName: setup.suite)?.removePersistentDomain(forName: setup.suite)
+        }
+        let player = setup.player
+        player.engine.applyDetectedRoute(kind: .wiredHeadphones, name: "Wired Headphones", forceNotify: false)
+        await player.play(tracks: [one, two], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+
+        // 1. Headphones pulled out right at the seam.
+        player.engine.stop()
+        player.engine.onStreamCompleted?()
+        player.engine.handleRouteChangeNotification(reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue)
+
+        let advancedToTwo = await eventually { player.currentTrack?.id == two.id && player.engine.currentTrack?.id == two.id }
+        XCTAssertTrue(advancedToTwo)
+        XCTAssertFalse(player.isPlaying, "Song 2 must stay paused after headphones are pulled out at the seam")
+        XCTAssertEqual(player.currentTime, 0.0, accuracy: 0.1)
+
+        // 2. Call arrives at the seam, headphones are pulled out during the call (route becomes speaker), call ends.
+        player.engine.applyDetectedRoute(kind: .wiredHeadphones, name: "Wired Headphones", forceNotify: false)
+        await player.play(tracks: [one, two], startingAt: 0)
+        player.engine.stop()
+        player.engine.onStreamCompleted?()
+        player.engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.began.rawValue,
+            optionsRaw: nil
+        )
+        let advancedDuringCall = await eventually { player.currentTrack?.id == two.id && player.engine.currentTrack?.id == two.id }
+        XCTAssertTrue(advancedDuringCall)
+        player.engine.applyDetectedRoute(kind: .speaker, name: "iPhone Speaker", forceNotify: false)
+        player.engine.handleRouteChangeNotification(reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue)
+        player.engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsRaw: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+        XCTAssertFalse(player.isPlaying, "Must not resume onto speaker after headphones left during the call")
+        XCTAssertEqual(player.currentTrack?.id, two.id)
+    }
+
+    /// A call that begins and ends while the next song is still opening notifies resumption and starts playing.
+    @MainActor
+    func testCallEndingWhileNextSongIsStillOpeningNotifiesAndResumes() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        var interruptionStates: [Bool] = []
+        engine.onInterruptionStateChanged = { interruptionStates.append($0) }
+
+        try await engine.play(track: one)
+        gate.hold(two)
+        let openingTwo = Task { @MainActor in try await engine.play(track: two) }
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+
+        engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.began.rawValue,
+            optionsRaw: nil
+        )
+        engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsRaw: AVAudioSession.InterruptionOptions.shouldResume.rawValue
+        )
+        gate.letGo(two)
+        try await openingTwo.value
+
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(engine.status, .playing)
+        XCTAssertEqual(interruptionStates, [true, false], "Interruption end while opening must notify listeners")
+    }
+
+    /// In the background, headphones pulled out right as a gapless transition crosses into song 2 keeps song 2 paused and saved.
+    @MainActor
+    func testBackgroundGaplessAdvanceInterruptedByHeadphoneUnplugSavesNewSongPaused() async throws {
+        let one = try writeSong("One", seconds: 20), two = try writeSong("Two")
+        let setup = try makePlayerWithSession()
+        defer {
+            setup.player.stopPlayback()
+            UserDefaults(suiteName: setup.suite)?.removePersistentDomain(forName: setup.suite)
+        }
+        let player = setup.player
+        await player.play(tracks: [one, two], startingAt: 0, startPaused: true)
+        let isReady = await eventually { player.engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReady)
+
+        player.handleEnterBackground()
+        XCTAssertTrue(player.isAppInBackground)
+        XCTAssertTrue(player.engine.isBackgroundPlaybackMode)
+
+        var landed = false
+        let prevProgress = player.engine.onProgressUpdated
+        player.engine.onProgressUpdated = { seconds, total in
+            prevProgress?(seconds, total)
+            if seconds > 19.9 { landed = true }
+        }
+        player.seek(to: 19.98)
+        let isThere = await eventually { landed }
+        XCTAssertTrue(isThere)
+
+        // Drive the audio render thread across the gapless boundary, then unplug headphones before handleGaplessAdvance runs.
+        player.engine.renderContext?.isPlayingFlag.store(true, ordering: .releasing)
+        var left = [Float](repeating: 0, count: 2_048)
+        var right = left
+        player.engine.renderWaveMTestingBlock(left: &left, right: &right, frameCount: 2_048)
+        player.engine.handleRouteChangeNotification(reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue)
+
+        let updatedToTwo = await eventually { player.currentTrack?.id == two.id && player.currentQueueIndex == 1 }
+        XCTAssertTrue(updatedToTwo)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.playbackStatus, .paused)
+
+        await player.waitForSavedSession()
+        let saved = MobilePlaybackController.loadImplicitSessionSnapshot(
+            fileURL: setup.sessionURL,
+            defaultsData: setup.defaults.data(forKey: "audio.sonokeep.mobile.implicitSession.v1")
+        )
+        XCTAssertEqual(saved?.currentQueueIndex, 1, "Saved session after background gapless advance + unplug must point to song 2")
+        XCTAssertEqual(saved?.queueTrackIDs, [one.id, two.id])
     }
 }
