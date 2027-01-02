@@ -5354,11 +5354,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             syncSleepTimerLiveSnapshot()
         }
         refreshPreloadedNextTrack()
-        if !isPlaying {
-            checkpointSession()
-        }
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
         persistActiveSavedQueueSnapshotAsync()
+        if !isPlaying {
+            checkpointSession()
+            if isAppInBackground { saveBeforeSleep() }
+        }
     }
 
     func handleStreamCompleted() async {
