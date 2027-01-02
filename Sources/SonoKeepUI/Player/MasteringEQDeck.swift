@@ -156,6 +156,7 @@ struct MasteringEQDeck: View {
             if phase, !protected {
                 EQDeckChart(snapshot: snapshot, filter: [], bands: [], selected: nil, ref: ref,
                             scale: scale, phase: true, active: active)
+                    .equatable()
                     .frame(height: 64)
                     .accessibilityLabel("Phase, plus or minus 180 degrees")
             }
@@ -180,7 +181,9 @@ struct MasteringEQDeck: View {
             guard !Task.isCancelled else { return }
             let result = await config.response()
             guard !Task.isCancelled else { return }
-            (snapshot, filter) = result
+            if snapshot != result.0 || filter != result.1 {
+                (snapshot, filter) = result
+            }
         }
         .onChange(of: bands, initial: true) { _, new in
             cancel()
@@ -212,6 +215,7 @@ struct MasteringEQDeck: View {
                 EQDeckChart(snapshot: protected ? .flat() : snapshot, filter: active ? filter : [],
                             bands: protected ? [] : displayed, selected: selected,
                             ref: ref, scale: scale, phase: false, active: active)
+                    .equatable()
                 if !protected {
                     EQPointerSurface(
                         down: { location, clicks in down(location, clicks, region) },
@@ -530,7 +534,7 @@ private struct EQDeckSpectrum: View {
     }
 }
 
-private struct EQDeckChart: View {
+private struct EQDeckChart: View, Equatable {
     let snapshot: EQResponseSnapshot
     let filter: [Double]
     let bands: [EQBand]

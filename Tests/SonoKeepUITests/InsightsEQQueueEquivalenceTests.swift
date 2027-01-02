@@ -417,4 +417,79 @@ final class InsightsEQQueueEquivalenceTests: XCTestCase {
         atlasWin.contentView = nil
         atlasWin.close()
     }
+
+    // MARK: - EQ & DSP: Staged vs At-Once Rendering, Presets, Crossfeed, Tone Console
+
+    func testEQConsoleStagedAndAtOnceRenderCleanlyAcrossWidthsAndControls() async throws {
+        let songs = MacRobot.songs(3)
+        let robot = try await MacRobot(tracks: songs) { $0.destination = .allTracks }
+        defer { robot.close() }
+        let state = robot.state
+
+        // Visit EQ & DSP in staged mode and settle through all LaterSection turns
+        state.eqConsoleTab = .equalizer
+        state.destination = .eqAndDSP
+        await robot.settle(0.8)
+
+        // Apply preset, headphone profile, crossfeed, ReplayGain, and Tone Console macro
+        if let preset = state.eqPresets.first(where: { $0.id != "flat" }) {
+            state.saveEQPreset(preset)
+            XCTAssertEqual(state.activeEQPreset.id, preset.id)
+        }
+        if let profile = state.headphoneProfiles.first {
+            state.selectHeadphoneProfile(profile)
+            XCTAssertEqual(state.effectiveHeadphoneProfileID(in: state.preferences), profile.id)
+        }
+        state.selectCrossfeedPreset(.default)
+        XCTAssertEqual(state.effectiveCrossfeedPreset, .default)
+
+        var tone = state.toneConsoleSettings
+        tone.warmth = 3.0
+        tone.air = 2.0
+        state.updateToneConsoleSettings(tone)
+        state.applyToneConsoleToParametricEQ()
+        XCTAssertFalse(state.playbackEngine.equalizer.parametricBands.isEmpty)
+
+        await robot.settle(0.4)
+
+        // Verify wide (>= 760) and narrow (< 460) whole-page at-once layouts render without faults
+        for width in [CGFloat(1_040), CGFloat(680), CGFloat(420)] {
+            let host = NSHostingView(
+                rootView: EQAndDSPView(isPopover: false)
+                    .environment(\.laterSectionsAtOnce, true)
+                    .environmentObject(state)
+                    .skThemedPresentation(appState: state)
+            )
+            host.frame = NSRect(x: 0, y: 0, width: width, height: 820)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            XCTAssertEqual(host.bounds.width, width, accuracy: 0.5)
+            window.contentView = nil
+            window.close()
+        }
+
+        // Verify CrossfeedCurveView both active and bypassed renders cleanly
+        for active in [true, false] {
+            let cfHost = NSHostingView(
+                rootView: CrossfeedCurveView(
+                    cutoffHz: active ? CrossfeedPreset.default.cutoffHz : 0,
+                    feedLevelDb: active ? CrossfeedPreset.default.feedLevelDb : 0,
+                    isEnabled: active
+                )
+                .environmentObject(state)
+                .skThemedPresentation(appState: state)
+            )
+            cfHost.frame = NSRect(x: 0, y: 0, width: 420, height: 180)
+            let cfWin = NSWindow(contentRect: cfHost.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            cfWin.isReleasedWhenClosed = false
+            cfWin.contentView = cfHost
+            cfHost.layoutSubtreeIfNeeded()
+            cfWin.displayIfNeeded()
+            cfWin.contentView = nil
+            cfWin.close()
+        }
+    }
 }

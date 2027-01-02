@@ -545,7 +545,7 @@ public struct EQAndDSPView: View {
 
     private var fullConsoleBody: some View {
         VStack(spacing: 0) {
-            consoleHeader
+            consoleHeader.heightOfItsOwn()
 
             hairline
 
@@ -553,21 +553,24 @@ public struct EQAndDSPView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     switch appState.eqConsoleTab {
                     case .equalizer:
-                        parametricEQSection(compact: false)
+                        // The header bar answers the click; each heavy EQ band follows on its own frame.
                         LaterSection(turn: 1) {
+                            parametricEQSection(compact: false)
+                        }
+                        LaterSection(turn: 2) {
                             VStack(alignment: .leading, spacing: 18) {
                                 hairline
                                 graphicEQSection(compact: false)
                             }
                         }
-                        LaterSection(turn: 2) {
+                        LaterSection(turn: 3) {
                             VStack(alignment: .leading, spacing: 18) {
                                 hairline
                                 EarMatchAndToneConsoleView()
                             }
                         }
 
-                        LaterSection(turn: 3) { lowerSections }
+                        LaterSection(turn: 6) { lowerSections }
 
                     case .dspLab:
                         Wave4DSPLabView()
@@ -670,22 +673,34 @@ public struct EQAndDSPView: View {
             if consoleWidth < 760 {
                 VStack(alignment: .leading, spacing: 16) {
                     headphoneProfileSection(compact: false)
-                    hairline
-                    crossfeedAndTransitionsSection
-                    hairline
-                    LaterSection(turn: 1) { replayGainSection }
+                    LaterSection(turn: 1) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            hairline
+                            crossfeedAndTransitionsSection
+                        }
+                    }
+                    LaterSection(turn: 2) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            hairline
+                            replayGainSection
+                        }
+                    }
                 }
             } else {
                 // A stack would ask both columns for their smallest and largest size, too, and each stack inside does the same again.
                 EvenColumns(spacing: 48) {
                     VStack(alignment: .leading, spacing: 16) {
                         headphoneProfileSection(compact: false)
-                        hairline
-                        crossfeedAndTransitionsSection
+                        LaterSection(turn: 1) {
+                            VStack(alignment: .leading, spacing: 16) {
+                                hairline
+                                crossfeedAndTransitionsSection
+                            }
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                    LaterSection(turn: 1) { replayGainSection }
+                    LaterSection(turn: 2) { replayGainSection }
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .overlay {
@@ -883,6 +898,7 @@ public struct EQAndDSPView: View {
                 }
             }
             .padding(.top, 2)
+            .measuredOnce()
             .disabled(isProtectedOrBlind)
         }
     }
@@ -935,7 +951,7 @@ public struct EQAndDSPView: View {
     }
 
     private var equalizerPresetPickerControl: some View {
-        RowPicker("Preset", selection: Binding<String>(
+        Picker("Preset", selection: Binding<String>(
             get: { appState.activeEQPreset.id },
             set: { presetID in
                 guard !isProtectedOrBlind else { return }
@@ -1079,7 +1095,7 @@ public struct EQAndDSPView: View {
             .labelsHidden()
             .accessibilityLabel("Enable band \(index + 1)")
 
-            RowPicker("Filter Type", selection: Binding(
+            Picker("Filter Type", selection: Binding(
                 get: { band.filterType },
                 set: { type in
                     updateParametricBand(at: index, immediatePersist: true) { $0.filterType = type }
@@ -1097,6 +1113,7 @@ public struct EQAndDSPView: View {
             .labelsHidden()
             .controlSize(.small)
             .frame(width: compact ? 86 : 104)
+            .accessibilityLabel("Filter Type")
 
             HStack(spacing: 3) {
                 TextField(
@@ -1265,7 +1282,7 @@ public struct EQAndDSPView: View {
                 .disabled(isLocked)
             }
 
-            RowPicker("Headphone Profile", selection: Binding<String>(
+            Picker("Headphone Profile", selection: Binding<String>(
                 get: { activeID ?? "" },
                 set: { selectedID in
                     guard !isLocked else { return }
@@ -1372,7 +1389,7 @@ public struct EQAndDSPView: View {
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
-                RowPicker("ReplayGain Mode", selection: Binding(
+                Picker("ReplayGain Mode", selection: Binding(
                     get: { appState.preferences.replayGain.mode },
                     set: { mode in
                         guard !isLocked else { return }
@@ -1389,6 +1406,7 @@ public struct EQAndDSPView: View {
                 .segmentsOrMenu()
                 .controlSize(.small)
                 .disabled(isLocked)
+                .accessibilityLabel("ReplayGain Mode")
                 .measuredOnce()
             }
             .measuredOnce()
@@ -1504,7 +1522,7 @@ public struct EQAndDSPView: View {
                     .foregroundStyle(.secondary)
                     .help("For headphones. Lets each ear hear a little of the other channel, as it would with speakers.")
                 Spacer()
-                RowPicker("Crossfeed Preset", selection: Binding(
+                Picker("Crossfeed Preset", selection: Binding(
                     get: { activeCrossfeed },
                     set: { preset in
                         guard !isLocked else { return }
@@ -1519,6 +1537,7 @@ public struct EQAndDSPView: View {
                 .segmentsOrMenu()
                 .controlSize(.small)
                 .disabled(isLocked)
+                .accessibilityLabel("Crossfeed Preset")
                 .measuredOnce()
             }
             .measuredOnce()

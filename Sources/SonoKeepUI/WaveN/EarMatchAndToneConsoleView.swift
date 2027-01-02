@@ -102,8 +102,8 @@ public struct EarMatchAndToneConsoleView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-            // Only when the layout changes with it (below 680 and below 560): every new value builds the whole console again.
-            if width > 0, (width < 680) != (containerWidth < 680) || (width < 560) != (containerWidth < 560) { containerWidth = width }
+            // Only when the layout changes with it (below 680, 560, and 460): every new value builds the whole console again.
+            if width > 0, (width < 680) != (containerWidth < 680) || (width < 560) != (containerWidth < 560) || (width < 460) != (containerWidth < 460) { containerWidth = width }
         }
         .onChange(of: activeSection) { oldSection, newSection in
             flushToneDraftIfNeeded()
@@ -167,79 +167,85 @@ public struct EarMatchAndToneConsoleView: View {
             }
             .measuredOnce()
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(minimum: 220), spacing: 16),
-                    GridItem(.flexible(minimum: 220), spacing: 16)
-                ],
-                spacing: 10
-            ) {
-                toneMacroSlider(
-                    id: "subBass",
-                    title: String(localized: "Sub-Bass"),
-                    frequencyBadge: String(localized: "55 Hz Shelf"),
-                    value: Binding(
-                        get: { activeTone.subBass },
-                        set: { v in mutateToneMacro(id: "subBass") { $0.subBass = v } }
+            VStack(spacing: 10) {
+                toneMacroRow(
+                    left: toneMacroSlider(
+                        id: "subBass",
+                        title: String(localized: "Sub-Bass"),
+                        frequencyBadge: String(localized: "55 Hz Shelf"),
+                        value: Binding(
+                            get: { activeTone.subBass },
+                            set: { v in mutateToneMacro(id: "subBass") { $0.subBass = v } }
+                        ),
+                        gainMultiplier: 0.6,
+                        isLocked: isLocked
                     ),
-                    gainMultiplier: 0.6,
-                    isLocked: isLocked
+                    right: toneMacroSlider(
+                        id: "warmth",
+                        title: String(localized: "Warmth"),
+                        frequencyBadge: String(localized: "180 Hz Peak"),
+                        value: Binding(
+                            get: { activeTone.warmth },
+                            set: { v in mutateToneMacro(id: "warmth") { $0.warmth = v } }
+                        ),
+                        gainMultiplier: 0.6,
+                        isLocked: isLocked
+                    )
                 )
-                toneMacroSlider(
-                    id: "warmth",
-                    title: String(localized: "Warmth"),
-                    frequencyBadge: String(localized: "180 Hz Peak"),
-                    value: Binding(
-                        get: { activeTone.warmth },
-                        set: { v in mutateToneMacro(id: "warmth") { $0.warmth = v } }
-                    ),
-                    gainMultiplier: 0.6,
-                    isLocked: isLocked
-                )
-                toneMacroSlider(
-                    id: "vocalPresence",
-                    title: String(localized: "Vocal Presence"),
-                    frequencyBadge: String(localized: "2.4 kHz Peak"),
-                    value: Binding(
-                        get: { activeTone.vocalPresence },
-                        set: { v in mutateToneMacro(id: "vocalPresence") { $0.vocalPresence = v } }
-                    ),
-                    gainMultiplier: 0.6,
-                    isLocked: isLocked
-                )
-                toneMacroSlider(
-                    id: "sibilanceDeEss",
-                    title: String(localized: "Sibilance De-Ess"),
-                    frequencyBadge: "6.8 kHz Q2.8",
-                    value: Binding(
-                        get: { activeTone.sibilanceDeEss },
-                        set: { v in mutateToneMacro(id: "sibilanceDeEss") { $0.sibilanceDeEss = v } }
-                    ),
-                    gainMultiplier: -0.6,
-                    isLocked: isLocked
-                )
-                toneMacroSlider(
-                    id: "trebleSparkle",
-                    title: String(localized: "Treble Sparkle"),
-                    frequencyBadge: String(localized: "9.5 kHz Peak"),
-                    value: Binding(
-                        get: { activeTone.trebleSparkle },
-                        set: { v in mutateToneMacro(id: "trebleSparkle") { $0.trebleSparkle = v } }
-                    ),
-                    gainMultiplier: 0.6,
-                    isLocked: isLocked
-                )
-                toneMacroSlider(
-                    id: "air",
-                    title: String(localized: "Air"),
-                    frequencyBadge: String(localized: "14.5 kHz Shelf"),
-                    value: Binding(
-                        get: { activeTone.air },
-                        set: { v in mutateToneMacro(id: "air") { $0.air = v } }
-                    ),
-                    gainMultiplier: 0.6,
-                    isLocked: isLocked
-                )
+
+                LaterSection(turn: 1) {
+                    toneMacroRow(
+                        left: toneMacroSlider(
+                            id: "vocalPresence",
+                            title: String(localized: "Vocal Presence"),
+                            frequencyBadge: String(localized: "2.4 kHz Peak"),
+                            value: Binding(
+                                get: { activeTone.vocalPresence },
+                                set: { v in mutateToneMacro(id: "vocalPresence") { $0.vocalPresence = v } }
+                            ),
+                            gainMultiplier: 0.6,
+                            isLocked: isLocked
+                        ),
+                        right: toneMacroSlider(
+                            id: "sibilanceDeEss",
+                            title: String(localized: "Sibilance De-Ess"),
+                            frequencyBadge: "6.8 kHz Q2.8",
+                            value: Binding(
+                                get: { activeTone.sibilanceDeEss },
+                                set: { v in mutateToneMacro(id: "sibilanceDeEss") { $0.sibilanceDeEss = v } }
+                            ),
+                            gainMultiplier: -0.6,
+                            isLocked: isLocked
+                        )
+                    )
+                }
+
+                LaterSection(turn: 2) {
+                    toneMacroRow(
+                        left: toneMacroSlider(
+                            id: "trebleSparkle",
+                            title: String(localized: "Treble Sparkle"),
+                            frequencyBadge: String(localized: "9.5 kHz Peak"),
+                            value: Binding(
+                                get: { activeTone.trebleSparkle },
+                                set: { v in mutateToneMacro(id: "trebleSparkle") { $0.trebleSparkle = v } }
+                            ),
+                            gainMultiplier: 0.6,
+                            isLocked: isLocked
+                        ),
+                        right: toneMacroSlider(
+                            id: "air",
+                            title: String(localized: "Air"),
+                            frequencyBadge: String(localized: "14.5 kHz Shelf"),
+                            value: Binding(
+                                get: { activeTone.air },
+                                set: { v in mutateToneMacro(id: "air") { $0.air = v } }
+                            ),
+                            gainMultiplier: 0.6,
+                            isLocked: isLocked
+                        )
+                    )
+                }
             }
 
             // Live transparent preview of resulting biquad stages & headroom preamp
@@ -294,6 +300,21 @@ public struct EarMatchAndToneConsoleView: View {
         guard let draft = draftToneSettings else { return }
         draftToneSettings = nil
         appState.updateToneConsoleSettings(draft)
+    }
+
+    @ViewBuilder
+    private func toneMacroRow<Left: View, Right: View>(left: Left, right: Right) -> some View {
+        if containerWidth < 460 {
+            VStack(spacing: 10) {
+                left
+                right
+            }
+        } else {
+            EvenColumns(spacing: 16) {
+                left.frame(maxWidth: .infinity, alignment: .leading)
+                right.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     private func toneMacroSlider(
