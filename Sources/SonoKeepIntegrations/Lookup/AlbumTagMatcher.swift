@@ -670,9 +670,10 @@ extension AlbumSongPlan {
             if other == .year { changes?.items[place].isSelected = true }
         } else if !own.hasPrefix(year), other == .year || !own.isEmpty {
             // It was right as long as nobody corrected the other one.
-            changes?.items.append(SelectableTagDiffItem(entry: TagDiffEntry(
+            let entry = TagDiffEntry(
                 trackID: track.id, trackDisplayTitle: track.displayTitle, filePath: track.filePath, field: other, oldValue: own, newValue: whole
-            )))
+            )
+            changes?.items.append(SelectableTagDiffItem(entry: entry))
         }
     }
 
