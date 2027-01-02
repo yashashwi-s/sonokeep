@@ -109,3 +109,21 @@ jobs:
           tree=$(printf '100644 blob %s\tresult.txt\n' "$blob" | git mktree)
           commit=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$tree" -m "iphone ${COMMIT}")
           for i in 1 2 3; do git push -f origin "$commit:refs/cloud-results/${COMMIT}/iphone" && break; sleep 5; done
+
+  # The Mac app itself, to try out. Kept for one day.
+  app:
+    if: github.event_name != 'push'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
+      - run: |
+          newest=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)
+          [ -z "$newest" ] || echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+      - run: |
+          xcodebuild -version
+          ARCHS=arm64 BUILD_NUMBER=9 bash scripts/package-app.sh release > app.log 2>&1 || { grep -E "error|ERROR" app.log | head -40; tail -20 app.log; exit 1; }
+          ditto -c -k --keepParent dist/SonoKeep.app SonoKeep.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: "app-${{ inputs.commit }}", path: SonoKeep.zip, retention-days: 1, compression-level: 0 }
