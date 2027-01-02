@@ -89,7 +89,12 @@ final class ResamplingStandardTests: XCTestCase {
             if abs(Double(out.left.count) - wantedLength) > 1 {
                 wrong.append("\(name(pair)): \(out.left.count) samples instead of \(wantedLength)")
             }
-            if out.left != out.right { wrong.append("\(name(pair)): left and right differ") }
+            // Apple's converter rounds the two sides differently, by about 5e-12 where the song is silent. One step of 24 bits is
+            // ten thousand times as much, and swapped or shifted sides differ by far more.
+            let apart = zip(out.left, out.right).reduce(Float(0)) { max($0, abs($1.0 - $1.1)) }
+            if out.left.count != out.right.count || apart > 1 / 16_777_216 {
+                wrong.append("\(name(pair)): left and right differ by \(apart)")
+            }
 
             let half = out.left.count / 2
             for (place, centre, samples, first) in [
