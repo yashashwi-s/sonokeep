@@ -174,4 +174,145 @@ final class ScanPaceTests: XCTestCase {
         XCTAssertEqual(state.allTracks.filter { $0.id == updated.id }.map(\.title), ["Renamed Track 42"])
         XCTAssertEqual(state.tracksByID[extra.id]?.title, "Extra 1")
     }
+
+    /// Crossing `virtualizationThreshold` mid-scan enters virtualized mode immediately, keeps playing/queued/selected tracks intact,
+    /// and yields the exact same ordered track list after scan completion, Cancel, and a second scan.
+    func testScanCrossingVirtualizationThresholdPreservesPlaybackOrderCancelAndSecondScan() async throws {
+        let count = 160
+        let music = folder.appendingPathComponent("VirtMusic", isDirectory: true)
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        for number in 1...count {
+            try TestFixtures.writeTaggedWAV(
+                to: music.appendingPathComponent(String(format: "%03d.wav", number)),
+                title: String(format: "Song %03d", (number * 37) % 161),
+                artist: "Artist \(number % 8)",
+                album: String(format: "Album %02d", number % 16),
+                year: 2005,
+                trackNumber: (number % 10) + 1
+            )
+        }
+
+        let appDir = folder.appendingPathComponent("VirtApp", isDirectory: true)
+        let state = AppState(appDataDirectory: appDir, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        defer { state.database.closeSynchronously() }
+        await state.bootstrap()
+        state.preferences.hasChosenStartingView = true
+        state.virtualizationThreshold = 60
+        state.destination = .allTracks
+
+        let source = LibrarySource(name: "VirtMusic", rootPath: music.path, isOnline: true)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+
+        var enteredVirtMidScan = false
+        var playingTrackID: UUID?
+        var selectedID: UUID?
+        let watch = state.$libraryDataRevision.dropFirst().sink { _ in
+            guard state.isScanning else { return }
+            if playingTrackID == nil, let first = state.allTracks.first {
+                playingTrackID = first.id
+                selectedID = first.id
+                state.currentTrack = first
+                state.selectedTrackIDs = [first.id]
+                state.queueManager.replaceQueue([first.id], startAt: 0, tracksByID: state.tracksByID)
+                state.syncQueueSnapshot()
+            }
+            if state.isVirtualizedLibraryMode && state.allTracks.isEmpty {
+                enteredVirtMidScan = true
+            }
+        }
+        defer { watch.cancel() }
+
+        let config = ScanStreamingConfiguration(firstBatchSize: 20, subsequentBatchSize: 20, uiRefreshThrottleSeconds: 0.0)
+        await state.scanSource(source, isMacAppStore: false, streamingConfig: config)
+        await state.finishMakingLists()
+
+        XCTAssertTrue(enteredVirtMidScan, "Scan must switch to virtualized mode as soon as totalTracks crosses virtualizationThreshold")
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        XCTAssertTrue(state.allTracks.isEmpty)
+        XCTAssertEqual(state.libraryStats.totalTracks, count)
+        XCTAssertEqual(state.virtualizedRowCount, count)
+        // Playing song, queue, and selection survived the mid-scan virtualization switch intact.
+        XCTAssertNotNil(playingTrackID)
+        XCTAssertEqual(state.currentTrack?.id, playingTrackID)
+        XCTAssertEqual(state.queueTrackIDs, playingTrackID.map { [$0] } ?? [])
+        XCTAssertEqual(state.selectedTrackIDs, selectedID.map { [$0] } ?? [])
+        if let pid = playingTrackID {
+            XCTAssertNotNil(state.resolvedTrackCache[pid])
+            XCTAssertNotNil(state.queueTracksByID[pid])
+        }
+
+        // Exact order in virtualized table matches database sort order.
+        let orderedAfterScan1 = try await state.virtualizedTrackStore.orderedTrackIDs(
+            query: "", sourceID: nil, sort: state.sortSpec, onlineOnly: false, virtualTags: state.virtualTags
+        )
+        let dbOrdered1 = try await state.database.fetchOrderedTrackIDs(
+            query: "", sourceID: nil, sort: state.sortSpec, onlineOnly: false, virtualTags: state.virtualTags
+        )
+        XCTAssertEqual(orderedAfterScan1.count, count)
+        XCTAssertEqual(orderedAfterScan1, dbOrdered1)
+
+        // Second scan after adding 25 new songs: exact same order and count, zero duplicates.
+        for number in (count + 1)...(count + 25) {
+            try TestFixtures.writeTaggedWAV(
+                to: music.appendingPathComponent(String(format: "%03d.wav", number)),
+                title: String(format: "Song %03d", number),
+                artist: "Artist \(number % 8)",
+                album: String(format: "Album %02d", number % 16),
+                year: 2005,
+                trackNumber: (number % 10) + 1
+            )
+        }
+        await state.scanSource(source, isMacAppStore: false, streamingConfig: config)
+        await state.finishMakingLists()
+
+        XCTAssertEqual(state.libraryStats.totalTracks, count + 25)
+        XCTAssertEqual(state.virtualizedRowCount, count + 25)
+        let orderedAfterScan2 = try await state.virtualizedTrackStore.orderedTrackIDs(
+            query: "", sourceID: nil, sort: state.sortSpec, onlineOnly: false, virtualTags: state.virtualTags
+        )
+        let dbOrdered2 = try await state.database.fetchOrderedTrackIDs(
+            query: "", sourceID: nil, sort: state.sortSpec, onlineOnly: false, virtualTags: state.virtualTags
+        )
+        XCTAssertEqual(orderedAfterScan2.count, count + 25)
+        XCTAssertEqual(orderedAfterScan2, dbOrdered2)
+
+        // Cancel mid-scan on a fresh folder: stops cleanly and visible rows match DB exactly.
+        let cancelMusic = folder.appendingPathComponent("CancelMusic", isDirectory: true)
+        try FileManager.default.createDirectory(at: cancelMusic, withIntermediateDirectories: true)
+        for number in 1...120 {
+            try TestFixtures.writeTaggedWAV(
+                to: cancelMusic.appendingPathComponent(String(format: "%03d.wav", number)),
+                title: String(format: "CancelSong %03d", number),
+                artist: "CancelArtist \(number % 5)",
+                album: "CancelAlbum \(number % 6)",
+                year: 2010,
+                trackNumber: number
+            )
+        }
+        let cancelSource = LibrarySource(name: "CancelMusic", rootPath: cancelMusic.path, isOnline: true)
+        try await state.database.upsertSource(cancelSource)
+        state.sources.append(cancelSource)
+        let stopTask = Task { @MainActor in
+            while !state.isScanning && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            try? await Task.sleep(for: .milliseconds(25))
+            state.runningWork.stopAll()
+        }
+        await state.scanSource(cancelSource, isMacAppStore: false, streamingConfig: config)
+        stopTask.cancel()
+        await state.finishMakingLists()
+
+        let statsAfterCancel = try await state.database.fetchLibraryStats()
+        XCTAssertEqual(state.libraryStats.totalTracks, statsAfterCancel.totalTracks)
+        XCTAssertEqual(state.virtualizedRowCount, statsAfterCancel.totalTracks)
+        let orderedAfterCancel = try await state.virtualizedTrackStore.orderedTrackIDs(
+            query: "", sourceID: nil, sort: state.sortSpec, onlineOnly: false, virtualTags: state.virtualTags
+        )
+        let dbOrderedCancel = try await state.database.fetchOrderedTrackIDs(
+            query: "", sourceID: nil, sort: state.sortSpec, onlineOnly: false, virtualTags: state.virtualTags
+        )
+        XCTAssertEqual(orderedAfterCancel, dbOrderedCancel)
+    }
 }

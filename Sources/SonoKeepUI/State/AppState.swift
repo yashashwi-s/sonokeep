@@ -1227,10 +1227,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// copy would take back what was changed since.
     private func replaceKeptRows(with changed: [UUID: Track], queuedIDs: Set<UUID>) {
         keptRowsRevision &+= 1
-        cacheResolvedTracks(changed.values.filter {
-            resolvedTrackCache[$0.id] != nil
-                || (isVirtualizedLibraryMode && (selectedTrackIDs.contains($0.id) || queuedIDs.contains($0.id)))
-        })
+        if !resolvedTrackCache.isEmpty || (isVirtualizedLibraryMode && (!selectedTrackIDs.isEmpty || !queuedIDs.isEmpty)) {
+            cacheResolvedTracks(changed.values.filter {
+                resolvedTrackCache[$0.id] != nil
+                    || (isVirtualizedLibraryMode && (selectedTrackIDs.contains($0.id) || queuedIDs.contains($0.id)))
+            })
+        }
         if !resolvedSelectedTracks.isEmpty {
             var patchedSelection = resolvedSelectedTracks
             Self.replaceTracks(in: &patchedSelection, with: Array(changed.values), appendingMissing: false)
@@ -4191,7 +4193,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             window.replaceKeptRows(with: upsertedByID, queuedIDs: queuedIDs)
         }
         if isVirtualizedLibraryMode && allTracks.isEmpty {
-            putIntoTracksByID(upsertedByID.filter { tracksByID[$0.key] != nil })
+            if !songsByID.isEmpty {
+                putIntoTracksByID(upsertedByID.filter { songsByID[$0.key] != nil })
+            }
             patchQueueTracks(with: upsertedByID, queuedIDs: queuedIDs)
             if let updatedCurrent { currentTrack = updatedCurrent }
             if let refreshedStats {
@@ -4311,6 +4315,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Updates queue rows already loaded, plus any track in `queuedIDs`.
     private func patchQueueTracks(with upsertedByID: [UUID: Track], queuedIDs: Set<UUID>) {
+        guard !queueTracksByID.isEmpty || !queuedIDs.isEmpty else { return }
         let loaded = queueTracksByID
         let changed = upsertedByID.filter { loaded[$0.key] != nil || queuedIDs.contains($0.key) }
         guard !changed.isEmpty else { return }
@@ -9626,11 +9631,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let finalStats = try await database.fetchLibraryStats()
             let needsFullReload = scanSummary.markedOfflineCount > 0
                 || (!isVirtualizedLibraryMode && finalStats.totalTracks > virtualizationThreshold)
-                || (!isVirtualizedLibraryMode && allTracks.count != finalStats.totalTracks)
+                || (!allTracks.isEmpty && allTracks.count != finalStats.totalTracks)
             if needsFullReload {
                 await reloadTracksFromDatabase()
             } else {
                 self.libraryStats = finalStats
+                if isVirtualizedLibraryMode && allTracks.isEmpty {
+                    readSidebarFacts()
+                }
             }
 
             let totalScanned = scanSummary.importedCount + scanSummary.skippedUnchangedCount
@@ -9725,12 +9733,57 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Switches a running first scan into virtualized mode as soon as the library crosses `virtualizationThreshold`,
+    /// preserving any active playback, queue, and selection while keeping in-memory arrays from growing to 50k+ tracks.
+    private func enterVirtualizedModeDuringScan() {
+        guard !isVirtualizedLibraryMode else { return }
+        if cachedClassicalCheckRevision == libraryDataRevision && cachedHasClassicalTracksValue && !sidebarFacts.hasClassicalTracks {
+            sidebarFacts.hasClassicalTracks = true
+        }
+        isVirtualizedLibraryMode = true
+        let windows = [self] + secondaryWindowStates.allObjects
+        let keepsSongs = !allTracks.isEmpty && !isSwitchingLibrary && windows.contains { $0.pageNeedsEverySong }
+        guard !keepsSongs else { return }
+
+        if !songsByID.isEmpty {
+            var queueRetained: [UUID: Track] = [:]
+            for id in queueTrackIDs {
+                if let track = songsByID[id] {
+                    resolvedTrackCache[id] = track
+                    queueRetained[id] = track
+                }
+            }
+            if !queueRetained.isEmpty {
+                queueTracksByID = queueTracksByID.merging(queueRetained) { _, fresh in fresh }
+            }
+            if let ct = currentTrack {
+                resolvedTrackCache[ct.id] = songsByID[ct.id] ?? ct
+            }
+            for window in windows {
+                for id in window.selectedTrackIDs {
+                    if let track = songsByID[id] {
+                        window.resolvedTrackCache[id] = track
+                    }
+                }
+            }
+        }
+        if !allTracks.isEmpty { allTracks = [] }
+        if !tracksByID.isEmpty { tracksByID = [:] }
+        if !displayedTracks.isEmpty { displayedTracks = [] }
+        readSidebarFacts()
+    }
+
     func publishIncrementalScanBatch(
         _ batch: [Track],
         refreshedStats: LibraryStats?,
         isFirstPlayableBatch: Bool
     ) {
         guard !batch.isEmpty else { return }
+        if !isVirtualizedLibraryMode,
+           let total = refreshedStats?.totalTracks,
+           total > virtualizationThreshold {
+            enterVirtualizedModeDuringScan()
+        }
         let tracksToApply: [Track]
         if ratingsBeingSaved.isEmpty && heartsBeingSaved.isEmpty {
             tracksToApply = batch
