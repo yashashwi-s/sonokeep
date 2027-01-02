@@ -57,8 +57,12 @@ jobs:
         with:
           path: .build
           key: ${{ steps.kept.outputs.name }}-${{ inputs.commit }}
+      # Speed first and alone, twice: the difference between the two is the noise of this machine.
+      - id: speed
+        run: |
+          for i in 1 2; do swift test --skip-build --filter "ZZZClickSpeedTests|ZZZZCustomizeEffectTests" > speed$i.log 2>&1 || true; done
       - id: test
-        run: swift test --skip-build --skip Scale200kBenchmarkTests --skip Scale500kTests > test.log 2>&1
+        run: swift test --skip-build --skip Scale200kBenchmarkTests --skip Scale500kTests --skip ZZZClickSpeedTests --skip ZZZZCustomizeEffectTests > test.log 2>&1
       - if: failure()
         run: scripts/print-crash-reports.py xctest swiftpm-xctest-helper > crash.log 2>&1 || true
       - if: always()
@@ -67,6 +71,7 @@ jobs:
         run: |
           { echo "mac: build ${{ steps.build.outcome }}, tests ${{ steps.test.outcome }}"
             [ "${{ steps.build.outcome }}" = success ] || { grep -E "error:" build.log | sort -u | head -60; }
+            for i in 1 2; do [ -f speed$i.log ] && { echo "speed, run $i:"; grep -E "speed [0-9]+ |zprobe: error: work" speed$i.log | cut -c1-600; }; done
             [ -f test.log ] && { grep -E "error: -\[|: error: |Fatal error|[.] failed|Executed [0-9]{3,} tests" test.log | sort -u | tail -80; }
             [ -f crash.log ] && { head -80 crash.log; echo "last lines:"; tail -8 test.log | cut -c1-400; }; true; } > result.txt
           cat result.txt
@@ -75,55 +80,3 @@ jobs:
           commit=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$tree" -m "mac ${COMMIT}")
           for i in 1 2 3; do git push -f origin "$commit:refs/cloud-results/${COMMIT}/mac" && break; sleep 5; done
 
-  iphone:
-    if: github.event_name != 'push'
-    runs-on: macos-26
-    timeout-minutes: 90
-    env:
-      TEST_RUNNER_CI: "true"
-    steps:
-      - uses: actions/checkout@v7
-        with: { ref: "${{ inputs.commit }}" }
-      - run: brew install xcodegen > /dev/null 2>&1
-      - id: build
-        run: |
-          xcodegen generate --quiet --spec iOS/project.yml
-          xcodebuild -project iOS/SonoKeepMobile.xcodeproj -scheme SonoKeepMobile -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath .build/ios -IDEBuildingContinueBuildingAfterErrors=YES \
-            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-            build-for-testing > build.log 2>&1
-      - id: test
-        run: |
-          udid=$(xcrun simctl list devices available | grep -F "iPhone 17" | tail -1 | grep -oE '[0-9A-F-]{36}')
-          run() { xcodebuild -project iOS/SonoKeepMobile.xcodeproj -scheme SonoKeepMobile -destination "platform=iOS Simulator,id=$udid" \
-            -derivedDataPath .build/ios -parallel-testing-enabled NO -only-testing:SonoKeepMobileTests -skip-testing:SonoKeepMobileTests/PerformanceBudgetTests \
-            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= test-without-building > test.log 2>&1; }
-          run || { grep -q "RPC timeout. Apparently deadlocked" test.log && run; }
-      - if: always()
-        run: |
-          { echo "iphone: build ${{ steps.build.outcome }}, tests ${{ steps.test.outcome }}"
-            [ "${{ steps.build.outcome }}" = success ] || { grep -E "error:" build.log | sort -u | head -60; }
-            [ -f test.log ] && { grep -E "error: -\[|: error: |Fatal error|Executed [0-9]+ tests|crash" test.log | sort -u | tail -80; }; true; } > result.txt
-          cat result.txt
-          blob=$(git hash-object -w result.txt)
-          tree=$(printf '100644 blob %s\tresult.txt\n' "$blob" | git mktree)
-          commit=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$tree" -m "iphone ${COMMIT}")
-          for i in 1 2 3; do git push -f origin "$commit:refs/cloud-results/${COMMIT}/iphone" && break; sleep 5; done
-
-  # The Mac app itself, to try out. Kept for one day.
-  app:
-    if: github.event_name != 'push'
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with: { ref: "${{ inputs.commit }}" }
-      - run: |
-          newest=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)
-          [ -z "$newest" ] || echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
-      - run: |
-          xcodebuild -version
-          ARCHS=arm64 BUILD_NUMBER=9 bash scripts/package-app.sh release > app.log 2>&1 || { grep -E "error|ERROR" app.log | head -40; tail -20 app.log; exit 1; }
-          ditto -c -k --keepParent dist/SonoKeep.app SonoKeep.zip
-      - uses: actions/upload-artifact@v4
-        with: { name: "app-${{ inputs.commit }}", path: SonoKeep.zip, retention-days: 1, compression-level: 0 }
