@@ -530,16 +530,20 @@ public final class MobileLibraryStore: ObservableObject {
     /// Not `@Published`, because that copies all songs when one of them changes: at 50,000 songs more than 50 MB for
     /// each heart. Whoever writes to `allTracks` calls `objectWillChange.send()` first.
     public var tracks: [Track] { allTracks }
-    private var allTracks: [Track] = [] {
-        // Without the old value here, one song still changes in place.
-        didSet { lovedSongsInOrder = nil }
-    }
+    private var allTracks: [Track] = []
     private var lovedSongsInOrder: [Track]?
+    /// Count of full-library scans performed by `allLovedTracks` (for work-counting regression tests).
+    internal private(set) var allLovedTracksScanCountForTesting: Int = 0
+    /// Count of album-grid slots inspected by the latest `applySurgicalTrackPatches` call.
+    internal private(set) var lastAlbumGridPatchStepsForTesting: Int = 0
+    /// Count of group/album elements updated by the latest `applySurgicalTrackPatches` call.
+    internal private(set) var lastSurgicalGroupPatchStepsForTesting: Int = 0
 
     /// Every loved song in the order of the library. The page of loved songs asks for it whenever it is drawn, so the
-    /// library is only gone through again after a song changed.
+    /// library is only gone through again after a reload or a love change.
     var allLovedTracks: [Track] {
         if let lovedSongsInOrder { return lovedSongsInOrder }
+        allLovedTracksScanCountForTesting &+= 1
         let loved = allTracks.filter(\.isLoved)
         lovedSongsInOrder = loved
         return loved
@@ -683,6 +687,43 @@ public final class MobileLibraryStore: ObservableObject {
         let query: AlbumGridQuery
         let albums: [GroupedAlbum]
         let anchors: [AlphabetIndexAnchor]
+        let indexByID: [String: Int]?
+
+        init(
+            query: AlbumGridQuery,
+            albums: [GroupedAlbum],
+            anchors: [AlphabetIndexAnchor],
+            indexByID: [String: Int]? = nil
+        ) {
+            self.query = query
+            self.albums = albums
+            self.anchors = anchors
+            self.indexByID = indexByID
+        }
+    }
+
+    private var surgicalPatchLog: [(before: Int, after: Int, ids: [UUID])] = []
+
+    /// Returns the track IDs changed purely by surgical patches since `version`, or `nil` if a reload occurred
+    /// or the bounded history rolled over and callers must perform a full rebuild.
+    func patchedTrackIDs(since version: Int) -> Set<UUID>? {
+        if version == songsVersion { return [] }
+        guard let first = surgicalPatchLog.first, version >= first.before else { return nil }
+        var expected = version
+        var ids = Set<UUID>()
+        var started = false
+        for entry in surgicalPatchLog {
+            if entry.after <= version { continue }
+            if !started {
+                guard entry.before <= version else { return nil }
+                started = true
+            } else if entry.before != expected {
+                return nil
+            }
+            ids.formUnion(entry.ids)
+            expected = entry.after
+        }
+        return started && expected == songsVersion ? ids : nil
     }
 
     var cachedSongListResult: CachedSongListResult?
@@ -1371,7 +1412,9 @@ public final class MobileLibraryStore: ObservableObject {
             self.tellPlayerAboutMovedSongs(before: self.tracksByID, now: snapshot.tracks)
             self.objectWillChange.send()
             self.allTracks = snapshot.tracks
+            self.lovedSongsInOrder = nil
             self.tracksByID = snapshot.tracksByID
+            self.surgicalPatchLog.removeAll(keepingCapacity: true)
             self.playlistSummaries.removeAll(keepingCapacity: true)
             self.trackIndexByID = snapshot.trackIndexByID
             self.hasHiResTracks = snapshot.hasHiResTracks
@@ -1536,8 +1579,16 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     public func manualPlaylistSummary(for playlist: ManualPlaylist) -> (localCount: Int, coverTrack: Track?) {
-        if let known = playlistSummaries[playlist.id], known.trackIDs == playlist.trackIDs {
-            return (known.count, known.coverID.flatMap { tracksByID[$0] })
+        if let known = playlistSummaries[playlist.id] {
+            let sameCount = known.trackIDs.count == playlist.trackIDs.count
+            let sameBuffer = sameCount && known.trackIDs.withUnsafeBufferPointer { a in
+                playlist.trackIDs.withUnsafeBufferPointer { b in
+                    a.baseAddress == b.baseAddress
+                }
+            }
+            if sameBuffer || (sameCount && known.trackIDs == playlist.trackIDs) {
+                return (known.count, known.coverID.flatMap { tracksByID[$0] })
+            }
         }
         var count = 0
         var coverID: UUID?
@@ -3314,12 +3365,15 @@ public final class MobileLibraryStore: ObservableObject {
         var playStatsChanged = false
         var statsChanged = false
         var resumeChanged = false
+        var nonResumeChanged = false
 
         if isLoading { trackIDsUnknownDuringReload.formUnion(trackIDs.filter { !tracksByID.contains($0) }) }
         guard trackIDs.contains(where: { tracksByID.contains($0) }) else { return }
+        let songsVersionBefore = songsVersion
         objectWillChange.send()
         for id in trackIDs {
             guard var updated = tracksByID[id] else { continue }
+            let original = updated
             let wasLoved = updated.isLoved
             let oldLovedUpdatedAt = updated.lovedUpdatedAt
             let oldRating = updated.rating
@@ -3329,6 +3383,11 @@ public final class MobileLibraryStore: ObservableObject {
             let oldGain = updated.replayGainTrackDb
             let oldPeak = updated.replayGainTrackPeak
             mutate(&updated)
+            if !nonResumeChanged {
+                var withoutResume = updated
+                withoutResume.resumePositionSeconds = oldResume
+                if withoutResume != original { nonResumeChanged = true }
+            }
             if wasLoved != updated.isLoved || oldRating != updated.rating || oldPlayCount != updated.playCount
                 || oldResume != updated.resumePositionSeconds
                 || oldGain != updated.replayGainTrackDb || oldPeak != updated.replayGainTrackPeak {
@@ -3373,9 +3432,23 @@ public final class MobileLibraryStore: ObservableObject {
             didMutate = true
         }
         guard didMutate else { return }
+        if songsVersion != songsVersionBefore {
+            surgicalPatchLog.append((before: songsVersionBefore, after: songsVersion, ids: Array(touchedTrackIDSet)))
+            if surgicalPatchLog.count > 256 {
+                surgicalPatchLog.removeFirst(surgicalPatchLog.count - 256)
+            }
+        }
         songChangeCount &+= 1
         if isLoading { trackIDsPatchedDuringReload.formUnion(touchedTrackIDSet) }
-        let needsSmartRefresh = refreshSmartPlaylists && !smartPlaylists.isEmpty
+        if loveChanged {
+            lovedSongsInOrder = nil
+        } else if nonResumeChanged, let existingLoved = lovedSongsInOrder {
+            let touchedLoved = touchedTrackIDSet.filter { tracksByID[$0]?.isLoved == true }
+            if !touchedLoved.isEmpty {
+                lovedSongsInOrder = replacing(touchedLoved, in: existingLoved)
+            }
+        }
+        let needsSmartRefresh = refreshSmartPlaylists && !smartPlaylists.isEmpty && nonResumeChanged
         if loveChanged || statsChanged || needsSmartRefresh {
             homeShelfMutationRevision &+= 1
             invalidateHomeShelfCache()
@@ -3388,133 +3461,159 @@ public final class MobileLibraryStore: ObservableObject {
         if loveChanged { lovedVersion &+= 1 }
         if statsChanged { trackStatsVersion &+= 1 }
 
-        // Patch only the affected album(s) instead of re-grouping all 5,000 albums
-        // Writing to a published list copies all of it and tells every page, so many songs at once change a list of their own.
-        if !touchedAlbumIDs.isEmpty {
-            var nextAlbums = groupedAlbums
-            for albumID in touchedAlbumIDs {
-                guard let existing = albumsByID[albumID] else { continue }
-                let updatedAlbumTracks = replacing(touchedTrackIDSet, in: existing.tracks)
-                let rebuilt = GroupedAlbum(
+        lastAlbumGridPatchStepsForTesting = 0
+        lastSurgicalGroupPatchStepsForTesting = 0
+
+        // Pure resume-position ticks (every ~10s during playback) only affect tracksByID/allTracks and
+        // Continue Listening; skip copying groupedAlbums, artists, genres, composers, folders, and Home top-N caches.
+        if nonResumeChanged {
+            // Patch only the affected album(s) instead of re-grouping all 5,000 albums
+            // Writing to a published list copies all of it and tells every page, so many songs at once change a list of their own.
+            if !touchedAlbumIDs.isEmpty {
+                var nextAlbums = groupedAlbums
+                for albumID in touchedAlbumIDs {
+                    guard let existing = albumsByID[albumID] else { continue }
+                    let updatedAlbumTracks = replacing(touchedTrackIDSet, in: existing.tracks)
+                    let rebuilt = GroupedAlbum(
+                        id: existing.id,
+                        title: existing.title,
+                        albumArtist: existing.albumArtist,
+                        releaseType: existing.releaseType,
+                        year: existing.year,
+                        discCount: existing.discCount,
+                        trackCount: updatedAlbumTracks.count,
+                        totalDurationSeconds: existing.totalDurationSeconds,
+                        artworkHash: existing.artworkHash,
+                        isCompilation: existing.isCompilation,
+                        isLossless: existing.isLossless,
+                        isHiRes: existing.isHiRes,
+                        genres: existing.genres,
+                        tracks: updatedAlbumTracks
+                    )
+                    albumsByID[albumID] = rebuilt
+                    lastSurgicalGroupPatchStepsForTesting += 1
+                    if let gIdx = albumIndexByID[albumID], nextAlbums.indices.contains(gIdx), nextAlbums[gIdx].id == albumID {
+                        nextAlbums[gIdx] = rebuilt
+                    } else if let gIdx = nextAlbums.firstIndex(where: { $0.id == albumID }) {
+                        nextAlbums[gIdx] = rebuilt
+                    }
+                    if let rIdx = cachedRecentlyAddedAlbums.firstIndex(where: { $0.id == albumID }) {
+                        cachedRecentlyAddedAlbums[rIdx] = rebuilt
+                    }
+                }
+                groupedAlbums = nextAlbums
+                // Keep the sorted Albums grid cache alive across surgical patches, updating touched albums in place
+                // so context menus, drag-and-drop, and tag editing always read live Track values.
+                if let cached = cachedAlbumGridResult {
+                    let patchedAlbums: [GroupedAlbum]
+                    if let indexByID = cached.indexByID {
+                        var next = cached.albums
+                        for albumID in touchedAlbumIDs {
+                            lastAlbumGridPatchStepsForTesting += 1
+                            if let idx = indexByID[albumID], next.indices.contains(idx), let live = albumsByID[albumID] {
+                                next[idx] = live
+                            }
+                        }
+                        patchedAlbums = next
+                    } else {
+                        lastAlbumGridPatchStepsForTesting += cached.albums.count
+                        patchedAlbums = replacing(touchedAlbumIDs, in: cached.albums)
+                    }
+                    cachedAlbumGridResult = CachedAlbumGridResult(
+                        query: cached.query,
+                        albums: patchedAlbums,
+                        anchors: cached.anchors,
+                        indexByID: cached.indexByID
+                    )
+                }
+            }
+
+            // Surgically patch affected artists, genres, composers, and folders so no browser group holds stale Track snapshots.
+            var nextArtists = touchedArtistIDs.isEmpty ? [] : artists
+            for artistID in touchedArtistIDs {
+                guard let idx = artistIndexByID[artistID], nextArtists.indices.contains(idx) else { continue }
+                let existing = nextArtists[idx]
+                lastSurgicalGroupPatchStepsForTesting += existing.songs.count
+                let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
+                let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
+                let rebuilt = MobileArtistGroup(
                     id: existing.id,
-                    title: existing.title,
-                    albumArtist: existing.albumArtist,
-                    releaseType: existing.releaseType,
-                    year: existing.year,
-                    discCount: existing.discCount,
-                    trackCount: updatedAlbumTracks.count,
-                    totalDurationSeconds: existing.totalDurationSeconds,
-                    artworkHash: existing.artworkHash,
-                    isCompilation: existing.isCompilation,
-                    isLossless: existing.isLossless,
-                    isHiRes: existing.isHiRes,
-                    genres: existing.genres,
-                    tracks: updatedAlbumTracks
+                    name: existing.name,
+                    albums: patchedAlbums,
+                    songs: patchedSongs,
+                    artworkHash: existing.artworkHash
                 )
-                albumsByID[albumID] = rebuilt
-                if let gIdx = albumIndexByID[albumID], nextAlbums.indices.contains(gIdx), nextAlbums[gIdx].id == albumID {
-                    nextAlbums[gIdx] = rebuilt
-                } else if let gIdx = nextAlbums.firstIndex(where: { $0.id == albumID }) {
-                    nextAlbums[gIdx] = rebuilt
-                }
-                if let rIdx = cachedRecentlyAddedAlbums.firstIndex(where: { $0.id == albumID }) {
-                    cachedRecentlyAddedAlbums[rIdx] = rebuilt
-                }
+                nextArtists[idx] = rebuilt
+                artistsByID[artistID] = rebuilt
+                artistsByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
             }
-            groupedAlbums = nextAlbums
-            // Keep the sorted Albums grid cache alive across surgical patches, updating touched albums in place
-            // so context menus, drag-and-drop, and tag editing always read live Track values.
-            if let cached = cachedAlbumGridResult {
-                cachedAlbumGridResult = CachedAlbumGridResult(
-                    query: cached.query,
-                    albums: replacing(touchedAlbumIDs, in: cached.albums),
-                    anchors: cached.anchors
+            if !touchedArtistIDs.isEmpty { artists = nextArtists }
+
+            var nextGenres = touchedGenreIDs.isEmpty ? [] : genres
+            for genreID in touchedGenreIDs {
+                guard let idx = genreIndexByID[genreID], nextGenres.indices.contains(idx) else { continue }
+                let existing = nextGenres[idx]
+                lastSurgicalGroupPatchStepsForTesting += existing.songs.count
+                let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
+                let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
+                let rebuilt = MobileCategoryGroup(
+                    id: existing.id,
+                    name: existing.name,
+                    albums: patchedAlbums,
+                    songs: patchedSongs,
+                    artworkHash: existing.artworkHash
                 )
+                nextGenres[idx] = rebuilt
+                genresByID[genreID] = rebuilt
+                genresByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
             }
-        }
+            if !touchedGenreIDs.isEmpty { genres = nextGenres }
 
-        // Surgically patch affected artists, genres, composers, and folders so no browser group holds stale Track snapshots.
-        var nextArtists = touchedArtistIDs.isEmpty ? [] : artists
-        for artistID in touchedArtistIDs {
-            guard let idx = artistIndexByID[artistID], nextArtists.indices.contains(idx) else { continue }
-            let existing = nextArtists[idx]
-            let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
-            let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
-            let rebuilt = MobileArtistGroup(
-                id: existing.id,
-                name: existing.name,
-                albums: patchedAlbums,
-                songs: patchedSongs,
-                artworkHash: existing.artworkHash
-            )
-            nextArtists[idx] = rebuilt
-            artistsByID[artistID] = rebuilt
-            artistsByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
-        }
-        if !touchedArtistIDs.isEmpty { artists = nextArtists }
-
-        var nextGenres = touchedGenreIDs.isEmpty ? [] : genres
-        for genreID in touchedGenreIDs {
-            guard let idx = genreIndexByID[genreID], nextGenres.indices.contains(idx) else { continue }
-            let existing = nextGenres[idx]
-            let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
-            let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
-            let rebuilt = MobileCategoryGroup(
-                id: existing.id,
-                name: existing.name,
-                albums: patchedAlbums,
-                songs: patchedSongs,
-                artworkHash: existing.artworkHash
-            )
-            nextGenres[idx] = rebuilt
-            genresByID[genreID] = rebuilt
-            genresByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
-        }
-        if !touchedGenreIDs.isEmpty { genres = nextGenres }
-
-        var nextComposers = touchedComposerIDs.isEmpty ? [] : composers
-        for composerID in touchedComposerIDs {
-            guard let idx = composerIndexByID[composerID], nextComposers.indices.contains(idx) else { continue }
-            let existing = nextComposers[idx]
-            let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
-            let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
-            let rebuilt = MobileCategoryGroup(
-                id: existing.id,
-                name: existing.name,
-                albums: patchedAlbums,
-                songs: patchedSongs,
-                artworkHash: existing.artworkHash
-            )
-            nextComposers[idx] = rebuilt
-            composersByID[composerID] = rebuilt
-            composersByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
-        }
-        if !touchedComposerIDs.isEmpty { composers = nextComposers }
-
-        if !folders.isEmpty && !touchedTrackIDSet.isEmpty {
-            var targetFolderPaths = Set<String>()
-            for id in touchedTrackIDSet {
-                if let paths = folderPathsByTrackID[id] {
-                    targetFolderPaths.formUnion(paths)
-                }
-            }
-            if !targetFolderPaths.isEmpty {
-                let ancestorPaths = Self.ancestorFolderPaths(of: targetFolderPaths)
-                var changedNodes: [MobileFolderNode] = []
-                let patchedFolders = Self.patchFolderNodes(
-                    folders,
-                    touchedIDs: touchedTrackIDSet,
-                    targetFolderPaths: targetFolderPaths,
-                    ancestorPaths: ancestorPaths,
-                    tracksByID: tracksByID,
-                    changedNodes: &changedNodes
+            var nextComposers = touchedComposerIDs.isEmpty ? [] : composers
+            for composerID in touchedComposerIDs {
+                guard let idx = composerIndexByID[composerID], nextComposers.indices.contains(idx) else { continue }
+                let existing = nextComposers[idx]
+                lastSurgicalGroupPatchStepsForTesting += existing.songs.count
+                let patchedSongs = replacing(touchedTrackIDSet, in: existing.songs)
+                let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
+                let rebuilt = MobileCategoryGroup(
+                    id: existing.id,
+                    name: existing.name,
+                    albums: patchedAlbums,
+                    songs: patchedSongs,
+                    artworkHash: existing.artworkHash
                 )
-                if patchedFolders.didChange {
-                    folders = patchedFolders.nodes
-                    for node in changedNodes {
-                        foldersByPath[node.path] = node
-                        if node.id != node.path {
-                            foldersByPath[node.id] = node
+                nextComposers[idx] = rebuilt
+                composersByID[composerID] = rebuilt
+                composersByFuzzyName[FuzzySearchMatcher.normalize(rebuilt.name)] = rebuilt
+            }
+            if !touchedComposerIDs.isEmpty { composers = nextComposers }
+
+            if !folders.isEmpty && !touchedTrackIDSet.isEmpty {
+                var targetFolderPaths = Set<String>()
+                for id in touchedTrackIDSet {
+                    if let paths = folderPathsByTrackID[id] {
+                        targetFolderPaths.formUnion(paths)
+                    }
+                }
+                if !targetFolderPaths.isEmpty {
+                    let ancestorPaths = Self.ancestorFolderPaths(of: targetFolderPaths)
+                    var changedNodes: [MobileFolderNode] = []
+                    let patchedFolders = Self.patchFolderNodes(
+                        folders,
+                        touchedIDs: touchedTrackIDSet,
+                        targetFolderPaths: targetFolderPaths,
+                        ancestorPaths: ancestorPaths,
+                        tracksByID: tracksByID,
+                        changedNodes: &changedNodes
+                    )
+                    if patchedFolders.didChange {
+                        folders = patchedFolders.nodes
+                        for node in changedNodes {
+                            foldersByPath[node.path] = node
+                            if node.id != node.path {
+                                foldersByPath[node.id] = node
+                            }
                         }
                     }
                 }
@@ -3528,24 +3627,26 @@ public final class MobileLibraryStore: ObservableObject {
         }
 
         let syncRecompute = tracks.count <= 2_500
-        // Keep the small (<= 128) Home top-N caches free of stale Track copies even when their sort order did not change
-        // or while a large-library recompute is still pending on a background task.
-        if !cachedRecentlyAddedTracks.isEmpty {
-            cachedRecentlyAddedTracks = replacing(touchedTrackIDSet, in: cachedRecentlyAddedTracks)
-        }
-        if !(syncRecompute && playStatsChanged) {
-            if !cachedRecentlyPlayedTracks.isEmpty {
-                cachedRecentlyPlayedTracks = replacing(touchedTrackIDSet, in: cachedRecentlyPlayedTracks)
+        if nonResumeChanged {
+            // Keep the small (<= 128) Home top-N caches free of stale Track copies even when their sort order did not change
+            // or while a large-library recompute is still pending on a background task.
+            if !cachedRecentlyAddedTracks.isEmpty {
+                cachedRecentlyAddedTracks = replacing(touchedTrackIDSet, in: cachedRecentlyAddedTracks)
             }
-            if !cachedMostPlayedTracks.isEmpty {
-                cachedMostPlayedTracks = replacing(touchedTrackIDSet, in: cachedMostPlayedTracks)
+            if !(syncRecompute && playStatsChanged) {
+                if !cachedRecentlyPlayedTracks.isEmpty {
+                    cachedRecentlyPlayedTracks = replacing(touchedTrackIDSet, in: cachedRecentlyPlayedTracks)
+                }
+                if !cachedMostPlayedTracks.isEmpty {
+                    cachedMostPlayedTracks = replacing(touchedTrackIDSet, in: cachedMostPlayedTracks)
+                }
             }
-        }
-        if !(syncRecompute && loveChanged) && !cachedLovedTracks.isEmpty {
-            cachedLovedTracks = replacing(touchedTrackIDSet, in: cachedLovedTracks)
-        }
-        if !thisTimeLastYearTracks.isEmpty && thisTimeLastYearTracks.contains(where: { touchedTrackIDSet.contains($0.id) }) {
-            thisTimeLastYearTracks = replacing(touchedTrackIDSet, in: thisTimeLastYearTracks)
+            if !(syncRecompute && loveChanged) && !cachedLovedTracks.isEmpty {
+                cachedLovedTracks = replacing(touchedTrackIDSet, in: cachedLovedTracks)
+            }
+            if !thisTimeLastYearTracks.isEmpty && thisTimeLastYearTracks.contains(where: { touchedTrackIDSet.contains($0.id) }) {
+                thisTimeLastYearTracks = replacing(touchedTrackIDSet, in: thisTimeLastYearTracks)
+            }
         }
         // Maintain cachedContinueListeningTracks incrementally in O(k) so Home never scans 50k tracks on @MainActor.
         var continueNeedsSort = false
@@ -4259,8 +4360,52 @@ public final class MobileLibraryStore: ObservableObject {
     /// How many of these songs the playlist holds already.
     func songsAlready(inManualPlaylist playlistID: UUID, of trackIDs: [UUID]) -> Int {
         guard let playlist = manualPlaylist(by: playlistID) else { return 0 }
-        let present = Set(playlist.trackIDs)
-        return trackIDs.reduce(0) { $0 + (present.contains($1) ? 1 : 0) }
+        return Self.overlapCount(in: playlist.trackIDs, for: trackIDs)
+    }
+
+    /// Counts how many entries in `candidateIDs` (preserving duplicates) appear in `playlistIDs`.
+    /// Builds a `Set` on the smaller array and exits early once all unique candidates are found,
+    /// avoiding a 50,000-element `Set` allocation on `@MainActor` when adding one song or album.
+    nonisolated static func overlapCount(
+        in playlistIDs: [UUID],
+        for candidateIDs: [UUID],
+        onSetInsert: (() -> Void)? = nil,
+        onScanStep: (() -> Void)? = nil
+    ) -> Int {
+        guard !playlistIDs.isEmpty, !candidateIDs.isEmpty else { return 0 }
+        if candidateIDs.count < playlistIDs.count {
+            var wanted = Set<UUID>()
+            wanted.reserveCapacity(candidateIDs.count)
+            for id in candidateIDs {
+                onSetInsert?()
+                wanted.insert(id)
+            }
+            var found = Set<UUID>()
+            found.reserveCapacity(wanted.count)
+            for id in playlistIDs {
+                onScanStep?()
+                if wanted.contains(id) {
+                    found.insert(id)
+                    if found.count == wanted.count { break }
+                }
+            }
+            guard !found.isEmpty else { return 0 }
+            var total = 0
+            for id in candidateIDs where found.contains(id) { total += 1 }
+            return total
+        }
+        var present = Set<UUID>()
+        present.reserveCapacity(playlistIDs.count)
+        for id in playlistIDs {
+            onSetInsert?()
+            present.insert(id)
+        }
+        var total = 0
+        for id in candidateIDs {
+            onScanStep?()
+            if present.contains(id) { total += 1 }
+        }
+        return total
     }
 
     public func removeTracks(
