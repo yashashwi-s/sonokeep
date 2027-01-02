@@ -1927,6 +1927,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var outputLeftDuringInterruption = false
     /// A call, Siri or an alarm has the sound.
     public private(set) var isInterrupted = false
+    /// How many of them ended without the wish of iOS that the music goes on. Tells what to do with a song that was not
+    /// here yet when one ended.
+    public private(set) var interruptionsEndedInSilence = 0
     private var resumeRetry: Task<Void, Never>?
     private var isTryingToResumeAfterInterruption = false
     private var sessionActivationError: Error?
@@ -4547,6 +4550,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             wasPlayingBeforeInterruption = wasPlaying
         case .ended:
             let options = optionsRaw.map { AVAudioSession.InterruptionOptions(rawValue: $0) } ?? []
+            if !options.contains(.shouldResume) { interruptionsEndedInSilence += 1 }
             let isOnSpeakerNow = outputLeftDuringInterruption && currentRouteKind == .speaker
             let goesOn = wasPlayingBeforeInterruption && options.contains(.shouldResume) && !isOnSpeakerNow
             wasPlayingBeforeInterruption = false

@@ -4853,6 +4853,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         preserveInterruptionState: Bool = false
     ) async {
         guard queue.indices.contains(currentQueueIndex) else { return }
+        var startPaused = startPaused
+        var preserveInterruptionState = preserveInterruptionState
         let pauseMarkAtEntry = pauseIntentCount
         let wasInterruptedAtEntry = engine.isInterrupted
         var skipsLeft = autoSkipMissingCount
@@ -4940,7 +4942,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         var serverProblem: String?
         if !resolution.existsOnDisk, mayFetch, let musicServer, musicServer.canFetchAgain(track) {
-            if startPaused {
+            if startPaused, !preserveInterruptionState {
                 // At the start of the app nothing is asked of a server. The song is fetched once Play is pressed.
                 engine.stop()
                 waitAt(QueuePlace(index: currentQueueIndex, trackID: track.id, seconds: position))
@@ -4950,16 +4952,28 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 return
             }
             mayFetch = false
-            switch await fetchCurrentSong(track, from: musicServer, at: position, generation: generation) {
+            let silencedBefore = engine.interruptionsEndedInSilence
+            let fetch = await fetchCurrentSong(track, from: musicServer, at: position, generation: generation)
+            if case .overtaken = fetch { return }
+            // A call that came while the song was on its way, or at the end of the song before, keeps this one silent and
+            // the music goes on after it. Something that had the sound already when Play was pressed doesn't count.
+            let heedsCalls = preserveInterruptionState || !wasInterruptedAtEntry
+            let waitsForCall = heedsCalls && engine.isInterrupted && isPlaying
+            if waitsForCall { engine.resumeWhenCurrentInterruptionEnds() }
+            startPaused = waitsForCall || !isPlaying
+                || (heedsCalls && engine.interruptionsEndedInSilence != silencedBefore)
+            preserveInterruptionState = waitsForCall
+            switch fetch {
             case .overtaken:
                 return
             case .fetched:
                 await startPlayingCurrentQueueIndex(
                     startAtSeconds: currentTime,
-                    startPaused: !isPlaying,
+                    startPaused: startPaused,
                     autoSkipMissingCount: skipsLeft,
                     waitingPlace: waitingPlace,
-                    fetchesFromServer: false
+                    fetchesFromServer: false,
+                    preserveInterruptionState: preserveInterruptionState
                 )
                 return
             case .failed(let message):
