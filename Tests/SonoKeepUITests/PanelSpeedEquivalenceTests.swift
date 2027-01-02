@@ -447,4 +447,80 @@ final class PanelSpeedEquivalenceTests: XCTestCase {
         }
         XCTAssertTrue(navigated, "Command Palette must filter and execute commands after deferred load")
     }
+
+    // MARK: - 4. AppState selectedSongs & selectTab Equivalence
+
+    func testSelectedSongsPointerFastPathMatchesFilterEquivalence() {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let songs = (0..<40).map { Track(filePath: "/music/s\($0).flac", format: .flac, title: "Song \($0)") }
+
+        // Empty list / empty selection
+        state.selectedTrackIDs = []
+        XCTAssertTrue(state.selectedSongs(in: songs).isEmpty)
+        state.selectedTrackIDs = [songs[0].id]
+        XCTAssertTrue(state.selectedSongs(in: []).isEmpty)
+
+        // No overlap
+        state.selectedTrackIDs = [UUID(), UUID()]
+        XCTAssertTrue(state.selectedSongs(in: songs).isEmpty)
+
+        // Partial selection preserves list order (including leading prefix + middle gaps + trailing element)
+        let chosenIDs: Set<UUID> = [songs[0].id, songs[1].id, songs[10].id, songs[39].id, UUID()]
+        state.selectedTrackIDs = chosenIDs
+        let partial = state.selectedSongs(in: songs)
+        XCTAssertEqual(partial.map(\.id), [songs[0].id, songs[1].id, songs[10].id, songs[39].id])
+
+        // Full selection returns the exact same underlying buffer with zero element copies
+        state.selectedTrackIDs = Set(songs.map(\.id))
+        let all = state.selectedSongs(in: songs)
+        XCTAssertEqual(all.map(\.id), songs.map(\.id))
+        XCTAssertTrue(LongLists.isSame(all, songs), "Selecting every song in list must reuse the buffer without copying")
+    }
+
+    func testOpenNewTabSkipsRedundantRecomputeWhenIdenticalAndRecomputesWhenInputsDiffer() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        state.virtualizationThreshold = 10
+        await state.ensureBootstrapped()
+
+        let songs = (0..<24).map { i in
+            Track(filePath: "/music/tab\(i).flac", format: .flac, isLossless: true, title: String(format: "Track %02d", i))
+        }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        await state.filterTask?.value
+        let initialReady = await eventually { state.isListReady && state.virtualizedRowCount == 24 }
+        XCTAssertTrue(initialReady)
+        await state.filterTask?.value
+
+        let queryRevBefore = state.virtualizedQueryRevision
+        let dispRevBefore = state.displayedTracksRevision
+
+        // Opening an identical All Tracks tab must not trigger a redundant recompute or delayed search refresh
+        state.openNewTab()
+        XCTAssertEqual(state.tabs.count, 2)
+        XCTAssertEqual(state.activeTabID, state.tabs[1].id)
+        XCTAssertEqual(state.destination, .allTracks)
+        try? await Task.sleep(for: .milliseconds(120))
+        await state.filterTask?.value
+        XCTAssertEqual(state.virtualizedQueryRevision, queryRevBefore, "Identical new tab must not bump virtualizedQueryRevision")
+        XCTAssertEqual(state.displayedTracksRevision, dispRevBefore, "Identical new tab must not bump displayedTracksRevision")
+
+        // Switching to a tab with a different search query MUST recompute cleanly
+        state.searchQuery = "Track 05"
+        await state.finishSearching()
+        let filteredReady = await eventually { state.virtualizedRowCount == 1 }
+        XCTAssertTrue(filteredReady)
+
+        // Switching back to tab 0 (empty search) MUST cancel stale debounce and restore all 24 tracks
+        state.selectTab(id: state.tabs[0].id)
+        await state.filterTask?.value
+        let restoredReady = await eventually { state.searchQuery.isEmpty && state.virtualizedRowCount == 24 }
+        XCTAssertTrue(restoredReady)
+
+        // Switching back to tab 1 ("Track 05") restores the filtered count
+        state.selectTab(id: state.tabs[1].id)
+        await state.filterTask?.value
+        let reFilteredReady = await eventually { state.searchQuery == "Track 05" && state.virtualizedRowCount == 1 }
+        XCTAssertTrue(reFilteredReady)
+    }
 }

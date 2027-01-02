@@ -5197,12 +5197,36 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     // MARK: - Selection & Memoized Projections
-    /// Reads by index and gives back the list itself when all of it is selected: a song has so many fields that copying
+    /// Reads by pointer and gives back the list itself when all of it is selected: a song has so many fields that copying
     /// 50,000 of them takes a noticeable moment.
-    private func selectedSongs(in list: [Track]) -> [Track] {
+    internal func selectedSongs(in list: [Track]) -> [Track] {
         let chosen = selectedTrackIDs
-        let rows = list.indices.filter { chosen.contains(list[$0].id) }
-        return rows.count == list.count ? list : rows.map { list[$0] }
+        guard !list.isEmpty, !chosen.isEmpty else { return [] }
+        return list.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return [] }
+            let count = buffer.count
+            var firstMismatch = -1
+            for i in 0..<count {
+                if !chosen.contains((base + i).pointee.id) {
+                    firstMismatch = i
+                    break
+                }
+            }
+            if firstMismatch == -1 {
+                return list
+            }
+            var result: [Track] = []
+            result.reserveCapacity(min(count, chosen.count))
+            if firstMismatch > 0 {
+                result.append(contentsOf: buffer[0..<firstMismatch])
+            }
+            for i in (firstMismatch + 1)..<count {
+                if chosen.contains((base + i).pointee.id) {
+                    result.append(base[i])
+                }
+            }
+            return result
+        }
     }
 
     /// Compares two UUIDs in exact big-endian byte order, 100% isomorphic to `a.uuidString < b.uuidString`
@@ -8283,23 +8307,43 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // A tab chosen while Now Playing, the theater or a music page is open would open unseen behind it.
         uncoverPages()
         let pageBefore = destination
+        let sortBefore = sortSpec
+        let queryBefore = searchQuery
+        let focusBefore = focusFilter
+        let columnsBefore = columnBrowserSelections
+        let pivotsBefore = metadataPivotFilters
+        let extrasBefore = extraFacetSelections
         if case .manualPlaylist = pageBefore, tabs.contains(where: { $0.id == activeTabID }) {
             playlistSortsOfTabs[activeTabID] = (pageBefore, sortSpec)
         }
+        let wasSuppressed = suppressDisplayedTracksRecompute
+        suppressDisplayedTracksRecompute = true
         isSwitchingTabs = true
-        activeTabID = tab.id
-        destination = tab.destination
+        if activeTabID != tab.id { activeTabID = tab.id }
+        if destination != tab.destination { destination = tab.destination }
         if destination != pageBefore {
             takeSortOrder(from: pageBefore, inAnotherTab: true)
             if let left = playlistSortsOfTabs[tab.id], left.page == destination, left.sort != sortSpec { sortSpec = left.sort }
         }
-        searchQuery = tab.searchQuery
-        focusFilter = tab.focusFilter
-        columnBrowserSelections = tab.columnBrowserSelections
-        metadataPivotFilters = tab.metadataPivotFilters
-        extraFacetSelections = tab.extraFacetSelections
+        if searchQuery != tab.searchQuery { searchQuery = tab.searchQuery }
+        if focusFilter != tab.focusFilter { focusFilter = tab.focusFilter }
+        if columnBrowserSelections != tab.columnBrowserSelections { columnBrowserSelections = tab.columnBrowserSelections }
+        if metadataPivotFilters != tab.metadataPivotFilters { metadataPivotFilters = tab.metadataPivotFilters }
+        if extraFacetSelections != tab.extraFacetSelections { extraFacetSelections = tab.extraFacetSelections }
         isSwitchingTabs = false
-        recomputeDisplayedTracks()
+        suppressDisplayedTracksRecompute = wasSuppressed
+
+        let queryInputsChanged = destination != pageBefore
+            || sortSpec != sortBefore
+            || searchQuery != queryBefore
+            || focusFilter != focusBefore
+            || columnBrowserSelections != columnsBefore
+            || metadataPivotFilters != pivotsBefore
+            || extraFacetSelections != extrasBefore
+        if queryInputsChanged || !isListReady {
+            searchDebounceTask?.cancel()
+            recomputeDisplayedTracks()
+        }
     }
 
     /// Call when playlists or music folders were removed or renamed. A tab that shows one that is gone goes back to
