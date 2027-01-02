@@ -115,6 +115,15 @@ private func recordingSummary(_ count: Int, _ duration: Double) -> String {
     "\(countText(count, "recording")) · \(MobileLibraryFormatting.totalDurationSummary(duration))"
 }
 
+extension MobileLibraryStore {
+    /// A song can leave the library after a list was made, and the ones after it move up. So the tapped one is looked for.
+    func play(_ track: Track, among ids: [UUID]) {
+        let songs = ids.compactMap { self.track(by: $0) }
+        guard let place = songs.firstIndex(where: { $0.id == track.id }) else { return }
+        play(tracks: songs, startingAt: place)
+    }
+}
+
 private struct ComposerWorks: View {
     private struct TrackSlotID: Identifiable, Sendable {
         let id: UUID
@@ -163,7 +172,6 @@ private struct ComposerWorks: View {
         Group {
             if let composer {
                 let allTracks: () -> [Track] = { composer.trackIDs.compactMap { store.track(by: $0) } }
-                let untaggedTracks: () -> [Track] = { untaggedTrackIDs.compactMap { store.track(by: $0.id) } }
                 MobileList {
                     MobilePlayShuffleBar(playTitle: "Play All", isDisabled: composer.trackIDs.isEmpty,
                                          onPlay: { store.play(tracks: allTracks()) },
@@ -195,14 +203,13 @@ private struct ComposerWorks: View {
                     if !untaggedTrackIDs.isEmpty {
                         Section {
                             ForEach(NumberedRows(untaggedTrackIDs)) { row in
-                                let index = row.index
                                 if let track = store.track(by: row.item.id) {
                                     MobileRichTrackRow(
                                         track: track,
                                         subtitle: track.album,
                                         showArtwork: false,
                                         store: store,
-                                        onPlay: { store.play(tracks: untaggedTracks(), startingAt: index) },
+                                        onPlay: { store.play(track, among: untaggedTrackIDs.map(\.id)) },
                                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                         onEditTags: { tracksToEditTags = $0 },
                                         onRequestRemoval: { removal = $0 }

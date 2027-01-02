@@ -269,6 +269,21 @@ final class MobileMemoryTests: XCTestCase {
         XCTAssertEqual(played.filter(\.isLoved).map(\.id), [list[1_500].id])
     }
 
+    /// One song of a list was deleted a moment ago. A tap on another one played the song after it.
+    func testATapInAListThatLostASongPlaysTheTappedSong() async throws {
+        let store = try await makeStore(Self.songs(3))
+        let list = store.tracks
+        var played: [Track] = []
+        var place = 0
+        store.onPlayTracks = { songs, index in
+            played = songs
+            place = index
+        }
+        store.play(list[1], among: [UUID()] + list.map(\.id))
+        XCTAssertEqual(played.map(\.id), list.map(\.id))
+        XCTAssertEqual(place, 1)
+    }
+
     /// The long list takes a moment to copy. A short one tapped right after it must not be pushed aside by it.
     func testTheLastOfTwoQuickTapsPlays() async throws {
         let store = try await makeStore(Self.songs(2_400))
