@@ -1,0 +1,5 @@
+mac: build failure, tests skipped
+    |             |- error: type '()' cannot conform to 'View' [#ProtocolTypeNonConformance]
+/Users/runner/work/sonokeep/sonokeep/Sources/SonoKeepUI/Chrome/RightSidePanelView.swift:27:13: error: type '()' cannot conform to 'View' [#ProtocolTypeNonConformance]
+No crash report was written: the tests failed without a crash.
+last lines:
