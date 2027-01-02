@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import SonoKeepAudio
 import SonoKeepCore
@@ -479,6 +480,77 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertEqual(engine.currentTrack?.id, two.id)
         XCTAssertEqual(engine.status, .playing)
         XCTAssertEqual(gate.opened.filter { $0 == one.filePath }.count, 1)
+    }
+
+    /// Seeking back when the decoder has already entered the next song schedules a reopen Task.
+    /// A queue change and a headphone unplug (or call) arriving before that Task runs must not be overwritten.
+    @MainActor
+    func testReopenOnSeekBackKeepsQueueChangeAndPauseThatArrivedBeforeItRan() async throws {
+        let one = try writeSong("One", seconds: 1), two = try writeSong("Two"), three = try writeSong("Three")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isDecodingTwo = await eventually { engine.decoderStream?.currentTrack.id == two.id }
+        XCTAssertTrue(isDecodingTwo)
+        engine.resume()
+        XCTAssertEqual(engine.status, .playing)
+
+        // Schedule reopen() on MainActor, then mutate queue & unplug headphones synchronously before it executes.
+        engine.seek(to: 0.2)
+        engine.preloadNextTrack(three)
+        engine.handleRouteChangeNotification(reasonRaw: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue)
+
+        let reopenedWithThree = await eventually {
+            engine.decoderStream?.currentTrack.id == one.id && engine.decoderStream?.preloadedNextTrack?.id == three.id
+        }
+        XCTAssertTrue(reopenedWithThree, "Pending reopen must keep the latest next song")
+        XCTAssertEqual(engine.status, .paused, "Pending reopen must stay paused after headphone unplug")
+    }
+
+    /// A hardware sample-rate change schedules a reopen Task. A newer next song and a call arriving before it runs must hold.
+    @MainActor
+    func testSampleRateChangeKeepsNextSongAndInterruptionThatArrivedBeforeItRan() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two"), three = try writeSong("Three")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one, nextTrack: two)
+        let isTwoReady = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isTwoReady)
+
+        engine.reconfigureForHardwareSampleRateChange(newSampleRate: 96_000)
+        engine.preloadNextTrack(three)
+        engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.began.rawValue,
+            optionsRaw: nil
+        )
+
+        let reopenedAtNewRate = await eventually {
+            engine.configuredSampleRateHz == 96_000 && engine.decoderStream?.preloadedNextTrack?.id == three.id
+        }
+        XCTAssertTrue(reopenedAtNewRate, "Sample-rate reopen must keep the latest next song")
+        XCTAssertEqual(engine.status, .paused, "Sample-rate reopen must stay silent during a call")
+        XCTAssertTrue(engine.isInterrupted, "Sample-rate reopen must not clear an active interruption")
+    }
+
+    /// Stopping playback right after mediaServicesWereReset must not resurrect playback when the reset Task executes.
+    @MainActor
+    func testMediaServicesResetStaysStoppedIfStopArrivedBeforeItRan() async throws {
+        let one = try writeSong("One")
+        let engine = makeEngine(Gate())
+        defer { engine.stop() }
+        try await engine.play(track: one)
+        var didNotify = false
+        engine.onMediaServicesReset = { didNotify = true }
+
+        engine.handleMediaServicesReset()
+        engine.stop()
+
+        let notified = await eventually { didNotify }
+        XCTAssertTrue(notified)
+        XCTAssertEqual(engine.status, .stopped)
+        XCTAssertNil(engine.currentTrack)
     }
 
     // MARK: - The saved room response

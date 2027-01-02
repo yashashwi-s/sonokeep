@@ -2624,7 +2624,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
         isSleepFading = false
-        if isOpeningSong { opensPaused = true }
+        opensPaused = true
         guard let ctx = renderContext else {
             // Without a song there is nothing to go on with, and Play has to start one instead.
             if currentTrack != nil { status = .paused }
@@ -3019,15 +3019,16 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// What follows the song that is heard. Near its end the decoder is already in the next one.
     private var songToFollow: Track? { requestedNextSong.map { withPlaceNow($0) } }
 
-    private func reopen(_ track: Track, at seconds: Double, followedBy next: Track?, generation: UInt64) {
-        let resumePlaying = (status == .playing)
+    private func reopen(_ track: Track, at seconds: Double, followedBy _: Track?, generation: UInt64) {
         let wasPrivate = isPrivateAuditionActive
         let trimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
-            guard let self, self.currentGeneration == generation else { return }
+            guard let self, self.currentGeneration == generation, self.status != .stopped else { return }
+            let resumePlaying = (self.status == .playing) && !self.isInterrupted
+            let latestNext = wasPrivate ? nil : self.songToFollow
             try? await self.playInternal(
-                track: track,
-                nextTrack: wasPrivate ? nil : next,
+                track: self.withPlaceNow(track),
+                nextTrack: latestNext,
                 startAtSeconds: seconds,
                 startPaused: !resumePlaying,
                 privateAudition: wasPrivate,
@@ -4459,22 +4460,22 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return
         }
 
-        let wasPlaying = (status == .playing)
-        let savedTime = currentPlaybackTimeSeconds
-        let preloaded = songToFollow
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
-            guard let self, self.currentTrack?.id == track.id else { return }
+            guard let self, self.currentTrack?.id == track.id, self.status != .stopped else { return }
             if self.isOpeningSong {
                 self.outputRateWhileOpening = clamped
                 return
             }
+            let resumePlaying = (self.status == .playing) && !self.isInterrupted
+            let latestTime = self.currentPlaybackTimeSeconds
+            let latestNext = wasPrivate ? nil : self.songToFollow
             try? await self.playInternal(
-                track: track,
-                nextTrack: wasPrivate ? nil : preloaded,
-                startAtSeconds: savedTime,
-                startPaused: !wasPlaying,
+                track: self.withPlaceNow(track),
+                nextTrack: latestNext,
+                startAtSeconds: latestTime,
+                startPaused: !resumePlaying,
                 privateAudition: wasPrivate,
                 auditionGainTrimDb: savedTrimDb,
                 preserveInterruptionState: true
@@ -4533,10 +4534,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     func handleMediaServicesReset() {
         // While a song is opened, `currentTrack` is still the one before, which must not come back.
+        let resetGeneration = currentGeneration
         let opening = isOpeningSong ? openingSong : nil
-        let wasPlaying = opening == nil ? status == .playing : !opensPaused
         let savedTrack = opening?.track ?? currentTrack
-        let savedPreloaded = songToFollow
         let savedTime = opening.map { seekWhileOpening ?? $0.seconds } ?? currentPlaybackTimeSeconds
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
@@ -4551,11 +4551,18 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if let track = savedTrack {
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                guard self.currentGeneration == resetGeneration, self.status != .stopped else {
+                    self.onMediaServicesReset?()
+                    return
+                }
+                let resumePlaying = (opening == nil ? (self.status == .playing) : !self.opensPaused) && !self.isInterrupted
+                let latestTime = opening != nil ? (self.seekWhileOpening ?? savedTime) : savedTime
+                let latestNext = wasPrivate ? nil : self.songToFollow
                 try? await self.playInternal(
-                    track: track,
-                    nextTrack: wasPrivate ? nil : savedPreloaded,
-                    startAtSeconds: savedTime,
-                    startPaused: !wasPlaying,
+                    track: self.withPlaceNow(track),
+                    nextTrack: latestNext,
+                    startAtSeconds: latestTime,
+                    startPaused: !resumePlaying,
                     privateAudition: wasPrivate,
                     auditionGainTrimDb: savedTrimDb,
                     preserveInterruptionState: true
