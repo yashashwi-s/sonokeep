@@ -1,0 +1,230 @@
+import AppKit
+import SwiftUI
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepUI
+
+/// Verifies that browse-page speed optimizations preserve identical ordering, counts,
+/// filtering, layout height, and lazy rendering.
+@MainActor
+final class BrowsePagesSpeedEquivalenceTests: XCTestCase {
+    private final class Notes {
+        var built = Set<String>()
+    }
+
+    private func open<V: View>(_ view: V, width: CGFloat = 700, height: CGFloat = 400) -> (NSWindow, NSHostingView<V>) {
+        _ = NSApplication.shared
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        return (window, host)
+    }
+
+    private func settle(_ host: NSView, _ seconds: Double = 0.4) async {
+        let end = Date().addingTimeInterval(seconds)
+        repeat {
+            host.layoutSubtreeIfNeeded()
+            host.window?.displayIfNeeded()
+            try? await Task.sleep(for: .milliseconds(15))
+        } while Date() < end
+    }
+
+    private func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for child in view.subviews {
+            if let found = scrollView(in: child) { return found }
+        }
+        return nil
+    }
+
+    // MARK: - ArtistsView & GenresView
+
+    func testArtistDetailComputationMatchesReferenceOrderAndCollaborators() {
+        let tracks: [Track] = (0..<24).map { idx in
+            let playCount: Int
+            let rating: Int
+            let isLoved: Bool
+            switch idx {
+            case 2: (playCount, rating, isLoved) = (10, 80, false)
+            case 5: (playCount, rating, isLoved) = (10, 80, true)
+            case 9: (playCount, rating, isLoved) = (10, 80, false)
+            case 14: (playCount, rating, isLoved) = (15, 60, false)
+            case 18: (playCount, rating, isLoved) = (10, 100, false)
+            case 21: (playCount, rating, isLoved) = (10, 80, false)
+            default: (playCount, rating, isLoved) = (idx % 3, (idx % 4) * 20, idx % 5 == 0)
+            }
+            let collab = "Collab \(String(format: "%02d", idx % 15))"
+            let altCase = idx % 2 == 0 ? collab : collab.lowercased()
+            return Track(
+                filePath: "/Music/Miles/\(idx).flac",
+                format: .flac,
+                isLossless: true,
+                title: "Song \(idx)",
+                artists: ["Miles Davis", altCase],
+                album: "Album \(idx / 4)",
+                albumArtists: ["Miles Davis"],
+                trackNumber: idx % 4 + 1,
+                year: 1959 + (idx / 4),
+                composers: idx % 3 == 0 ? ["Bill Evans"] : [],
+                conductors: idx % 6 == 0 ? ["Gil Evans"] : [],
+                performers: ["  miles davis ", "John Coltrane"],
+                rating: rating,
+                playCount: playCount,
+                isLoved: isLoved,
+                albumReleaseType: idx == 23 ? .ep : .album
+            )
+        }
+
+        let detail = ArtistsView.computeArtistDetail(tracks: tracks, artistName: "Miles Davis")
+
+        let expectedTop = Array(
+            tracks
+                .sorted { ($0.playCount, $0.rating, $0.isLoved ? 1 : 0) > ($1.playCount, $1.rating, $1.isLoved ? 1 : 0) }
+                .prefix(5)
+        )
+        XCTAssertEqual(detail.topSongs.map(\.id), expectedTop.map(\.id), "Top-5 songs and stable tie order must match")
+
+        var refCounts: [String: Int] = [:]
+        var refDisplay: [String: String] = [:]
+        for t in tracks {
+            for raw in (t.artists + t.performers + t.composers + t.conductors) {
+                let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let key = clean.lowercased()
+                guard !clean.isEmpty, key != "miles davis" else { continue }
+                if refDisplay[key] == nil { refDisplay[key] = clean }
+                refCounts[key, default: 0] += 1
+            }
+        }
+        let expectedCollabs = refCounts
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(12)
+            .compactMap { refDisplay[$0.key] }
+        XCTAssertEqual(detail.collaborators, expectedCollabs)
+        XCTAssertEqual(detail.albums, LibraryDatabase.buildAlbums(from: tracks))
+        XCTAssertTrue(detail.hasMultipleReleaseTypes)
+
+        let uniformTracks = tracks.map { t -> Track in
+            var copy = t
+            copy.albumReleaseType = .album
+            return copy
+        }
+        XCTAssertFalse(ArtistsView.computeArtistDetail(tracks: uniformTracks, artistName: "Miles Davis").hasMultipleReleaseTypes)
+    }
+
+    func testMiniAlbumStripBuildsOnlyVisibleTilesAndKeepsHeight() async throws {
+        let robot = try await MacRobot(tracks: MacRobot.songs(20)) { $0.destination = .allTracks }
+        defer { robot.close() }
+        let albums = (0..<500).map { idx in
+            AlbumSummary(
+                album: String(format: "Album %04d", idx),
+                albumArtist: "Artist A",
+                year: 2000 + (idx % 25),
+                trackCount: 10,
+                totalDurationSeconds: 2400
+            )
+        }
+        let notes = Notes()
+        let strip = MiniAlbumStripView(
+            albums: albums,
+            selectedAlbumID: .constant(nil),
+            onPlayAlbum: { _ in },
+            onPlayNextAlbum: { _ in },
+            onQueueAlbum: { _ in },
+            tileBuilt: { notes.built.insert($0) }
+        )
+        let (window, host) = open(
+            VStack(spacing: 0) {
+                strip
+                Divider()
+                Color.clear
+            }
+            .environmentObject(robot.state)
+            .skThemedPresentation(appState: robot.state)
+        )
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        await settle(host)
+
+        XCTAssertTrue(notes.built.contains(albums[0].id))
+        XCTAssertTrue(notes.built.contains(albums[3].id))
+        XCTAssertLessThan(notes.built.count, 40, "Off-screen album tiles must not be built eagerly")
+
+        let scroll = try XCTUnwrap(scrollView(in: host))
+        let docWidth = scroll.documentView?.frame.width ?? 0
+        let expectedWidth = CGFloat(501) * 84 + CGFloat(500) * 10 + 24
+        XCTAssertEqual(docWidth, expectedWidth, accuracy: 2, "Total horizontal extent must cover all album tiles")
+
+        scroll.contentView.scroll(to: NSPoint(x: max(0, docWidth - scroll.contentView.bounds.width), y: 0))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        await settle(host)
+        XCTAssertTrue(notes.built.contains(albums[499].id), "Scrolling to the end must materialize the last album tile")
+
+        for size in SKTextSize.allCases {
+            robot.state.setTextSize(size)
+            let oneAlbumHeight = NSHostingView(
+                rootView: MiniAlbumStripView(
+                    albums: Array(albums.prefix(1)),
+                    selectedAlbumID: .constant(nil),
+                    onPlayAlbum: { _ in },
+                    onPlayNextAlbum: { _ in },
+                    onQueueAlbum: { _ in }
+                )
+                .frame(width: 700)
+                .environmentObject(robot.state)
+                .skThemedPresentation(appState: robot.state)
+            ).fittingSize.height
+            let manyAlbumsHeight = NSHostingView(
+                rootView: MiniAlbumStripView(
+                    albums: albums,
+                    selectedAlbumID: .constant(nil),
+                    onPlayAlbum: { _ in },
+                    onPlayNextAlbum: { _ in },
+                    onQueueAlbum: { _ in }
+                )
+                .frame(width: 700)
+                .environmentObject(robot.state)
+                .skThemedPresentation(appState: robot.state)
+            ).fittingSize.height
+            XCTAssertEqual(manyAlbumsHeight, oneAlbumHeight, accuracy: 1.0, "Strip height must stay constant at textSize \(size)")
+            XCTAssertLessThan(manyAlbumsHeight, 190, "Strip height must stay compact at textSize \(size)")
+        }
+    }
+
+    func testArtistsAndGenresAsyncDetailShowsAllTracksAndSelection() async throws {
+        let songs = (0..<260).map { idx in
+            let isFirst = idx < 130
+            return Track(
+                filePath: "/Music/\(isFirst ? "Alpha" : "Beta")/\(idx).flac",
+                format: .flac,
+                isLossless: true,
+                title: String(format: "Song %03d", idx),
+                artists: [isFirst ? "Alpha Band" : "Beta Band"],
+                album: String(format: "Album %03d", idx / 5),
+                albumArtists: [isFirst ? "Alpha Band" : "Beta Band"],
+                genres: [isFirst ? "Ambient" : "Jazz"],
+                trackNumber: idx % 5 + 1
+            )
+        }
+        let robot = try await MacRobot(tracks: songs) { $0.destination = .artists }
+        defer { robot.close() }
+
+        let artistsReady = await eventually {
+            await robot.settle(0.05)
+            return robot.table?.numberOfRows == 130
+        }
+        XCTAssertTrue(artistsReady, "ArtistsView must load all tracks for the active artist asynchronously")
+
+        robot.state.destination = .genres
+        let genresReady = await eventually {
+            await robot.settle(0.05)
+            return robot.table?.numberOfRows == 130
+        }
+        XCTAssertTrue(genresReady, "GenresView must load all tracks for the active genre asynchronously")
+    }
+}

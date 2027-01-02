@@ -21,6 +21,19 @@ public struct ArtistsView: View {
         var id: String { name }
     }
 
+    private struct IndexedArtistEntry: Identifiable, Hashable {
+        let index: Int
+        let entry: ArtistEntry
+        var id: String { entry.id }
+    }
+
+    internal struct ArtistDetailPayload: Sendable {
+        let topSongs: [Track]
+        let collaborators: [String]
+        let albums: [AlbumSummary]
+        let hasMultipleReleaseTypes: Bool
+    }
+
     private struct IndexKey: Equatable {
         let token: TrackCollectionToken
         let useAlbumArtistsOnly: Bool
@@ -41,6 +54,7 @@ public struct ArtistsView: View {
     @State private var selectedReleaseFilter: ReleaseFilter = .all
     @State private var activeArtistTopSongs: [Track] = []
     @State private var activeArtistCollaborators: [String] = []
+    @State private var activeArtistHasMultipleReleaseTypes: Bool = false
     @State private var artistAnchorsTask: Task<Void, Never>?
     @State private var alphabetState = ArtistAlphabetRailState()
     @State private var visibilityTracker = ArtistScrollVisibilityTracker()
@@ -48,6 +62,7 @@ public struct ArtistsView: View {
     @State private var hasLoadedOnce: Bool = false
     @State private var allEntries: [ArtistEntry] = []
     @State private var filteredEntries: [ArtistEntry] = []
+    @State private var indexedFilteredEntries: [IndexedArtistEntry] = []
     @State private var tracksByArtist: [String: [Track]] = [:]
     @State private var activeEntry: ArtistEntry?
     @State private var activeArtistTracks: [Track] = []
@@ -55,6 +70,8 @@ public struct ArtistsView: View {
     @State private var activeTableTracks: [Track] = []
     @State private var activeTableTracksRevision: Int = 0
     @State private var indexTask: Task<Void, Never>?
+    @State private var lastBuiltIndexKey: IndexKey?
+    @State private var inFlightIndexKey: IndexKey?
     @State private var albumsTask: Task<Void, Never>?
     @State private var actionTask: Task<Void, Never>?
     @State private var pendingFallbackArtistLookup: String?
@@ -165,14 +182,16 @@ public struct ArtistsView: View {
                 } else {
                     ScrollViewReader { artistProxy in
                         HStack(spacing: 0) {
-                            List(Array(filteredEntries.enumerated()), id: \.element.id, selection: Binding(
+                            List(indexedFilteredEntries, selection: Binding(
                                 get: { activeEntry?.name },
                                 set: { newVal in
                                     selectedArtist = newVal
                                     selectedAlbumFilterID = nil
                                     refreshSelection()
                                 }
-                            )) { rowIdx, entry in
+                            )) { item in
+                                let rowIdx = item.index
+                                let entry = item.entry
                                 let isSelected = activeEntry?.name == entry.name
                                 let useCustomSelection = !(palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system)
                                 HStack(spacing: 8) {
@@ -362,8 +381,10 @@ public struct ArtistsView: View {
         }
         .onDisappear {
             LongLists.letGo(tracksByArtist)
+            if activeArtistAlbums.count > 200 { LongLists.letGo(activeArtistAlbums) }
             indexTask?.cancel()
             indexTask = nil
+            inFlightIndexKey = nil
             albumsTask?.cancel()
             albumsTask = nil
             artistAnchorsTask?.cancel()
@@ -419,6 +440,7 @@ public struct ArtistsView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(palette.background)
+        .measuredOnce()
     }
 
     private func artistIdentityHeader(entry: ArtistEntry) -> some View {
@@ -633,7 +655,7 @@ public struct ArtistsView: View {
 
     private var discographySection: some View {
         let albums = filteredArtistAlbums
-        let hasMultipleReleaseTypes = Set(activeArtistTracks.map(\.albumReleaseType)).count > 1
+        let hasMultipleReleaseTypes = activeArtistHasMultipleReleaseTypes
         return VStack(alignment: .leading, spacing: 0) {
             if hasMultipleReleaseTypes {
                 HStack(spacing: 6) {
@@ -698,10 +720,15 @@ public struct ArtistsView: View {
     // MARK: - Cached Single-Pass Grouping
 
     private func rebuildArtistIndex() {
-        indexTask?.cancel()
-        indexTask = nil
         // Until the list belongs to this page, it can still be that of a playlist, or empty.
         guard appState.isListReady else { return }
+
+        let key = indexKey
+        if hasLoadedOnce, lastBuiltIndexKey == key { return }
+        if indexTask != nil, inFlightIndexKey == key { return }
+
+        indexTask?.cancel()
+        indexTask = nil
 
         let tracks = appState.displayedTracks
         let albumArtistsOnly = useAlbumArtistsOnly
@@ -712,10 +739,13 @@ public struct ArtistsView: View {
             self.allEntries = entries
             self.tracksByArtist = map
             self.hasLoadedOnce = true
+            self.lastBuiltIndexKey = key
+            self.inFlightIndexKey = nil
             applyArtistSearch()
             return
         }
 
+        inFlightIndexKey = key
         indexTask = Task.detached(priority: .userInitiated) {
             let (entries, map) = Self.buildArtistIndex(tracks: tracks, useAlbumArtistsOnly: albumArtistsOnly)
             await MainActor.run {
@@ -724,6 +754,9 @@ public struct ArtistsView: View {
                 LongLists.letGo(self.tracksByArtist)
                 self.tracksByArtist = map
                 self.hasLoadedOnce = true
+                self.lastBuiltIndexKey = key
+                self.inFlightIndexKey = nil
+                self.indexTask = nil
                 self.applyArtistSearch()
             }
         }
@@ -808,6 +841,7 @@ public struct ArtistsView: View {
                 $0.name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
             }
         }
+        indexedFilteredEntries = filteredEntries.enumerated().map { IndexedArtistEntry(index: $0.offset, entry: $0.element) }
         rebuildArtistAlphabetAnchors()
         refreshSelection()
     }
@@ -841,9 +875,74 @@ public struct ArtistsView: View {
         if !filteredEntries.contains(where: { $0.name == entry.name }) {
             artistSearch = ""
             filteredEntries = allEntries
+            indexedFilteredEntries = filteredEntries.enumerated().map { IndexedArtistEntry(index: $0.offset, entry: $0.element) }
             rebuildArtistAlphabetAnchors()
         }
         artistToScrollTo = entry.name
+    }
+
+    internal nonisolated static func computeArtistDetail(tracks: [Track], artistName: String) -> ArtistDetailPayload {
+        // Stable O(N) top-5 selection matching `tracks.sorted { (playCount, rating, loved) > ... }.prefix(5)`.
+        var top: [(score: (Int, Int, Int), track: Track)] = []
+        top.reserveCapacity(6)
+
+        let normalizedSelf = artistName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var collabCounts: [String: Int] = [:]
+        var collabDisplay: [String: String] = [:]
+        var firstReleaseType: AlbumReleaseType?
+        var hasMultipleReleaseTypes = false
+
+        func notePeople(_ list: [String]) {
+            for raw in list {
+                let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let key = clean.lowercased()
+                guard !clean.isEmpty, key != normalizedSelf else { continue }
+                if collabDisplay[key] == nil { collabDisplay[key] = clean }
+                collabCounts[key, default: 0] += 1
+            }
+        }
+
+        for t in tracks {
+            let score = (t.playCount, t.rating, t.isLoved ? 1 : 0)
+            if top.count < 5 || score > top[4].score {
+                var insertAt = top.count
+                while insertAt > 0 && score > top[insertAt - 1].score {
+                    insertAt -= 1
+                }
+                top.insert((score, t), at: insertAt)
+                if top.count > 5 {
+                    top.removeLast()
+                }
+            }
+
+            notePeople(t.artists)
+            notePeople(t.performers)
+            notePeople(t.composers)
+            notePeople(t.conductors)
+
+            if !hasMultipleReleaseTypes {
+                let rt = t.albumReleaseType
+                if let first = firstReleaseType {
+                    if rt != first { hasMultipleReleaseTypes = true }
+                } else {
+                    firstReleaseType = rt
+                }
+            }
+        }
+
+        let collaborators = collabCounts
+            // By name when they are equal, or they would change places with every rating and play.
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(12)
+            .compactMap { collabDisplay[$0.key] }
+
+        let albums = LibraryDatabase.buildAlbums(from: tracks)
+        return ArtistDetailPayload(
+            topSongs: top.map(\.track),
+            collaborators: collaborators,
+            albums: albums,
+            hasMultipleReleaseTypes: hasMultipleReleaseTypes
+        )
     }
 
     private func refreshSelection() {
@@ -880,54 +979,53 @@ public struct ArtistsView: View {
         if let resolved {
             let tracks = tracksByArtist[resolved.name] ?? []
             activeArtistTracks = tracks
-            activeArtistTopSongs = Array(
-                tracks
-                    .sorted { ($0.playCount, $0.rating, $0.isLoved ? 1 : 0) > ($1.playCount, $1.rating, $1.isLoved ? 1 : 0) }
-                    .prefix(5)
-            )
-            let normalizedSelf = resolved.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            var collabCounts: [String: Int] = [:]
-            var collabDisplay: [String: String] = [:]
-            for t in tracks {
-                let people = t.artists + t.performers + t.composers + t.conductors
-                for raw in people {
-                    let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let key = clean.lowercased()
-                    guard !clean.isEmpty, key != normalizedSelf else { continue }
-                    if collabDisplay[key] == nil { collabDisplay[key] = clean }
-                    collabCounts[key, default: 0] += 1
-                }
-            }
-            activeArtistCollaborators = collabCounts
-                // By name when they are equal, or they would change places with every rating and play.
-                .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-                .prefix(12)
-                .compactMap { collabDisplay[$0.key] }
 
-            if tracks.count <= 4_000 {
-                activeArtistAlbums = LibraryDatabase.buildAlbums(from: tracks)
+            if tracks.count <= 200 {
+                let detail = Self.computeArtistDetail(tracks: tracks, artistName: resolved.name)
+                activeArtistTopSongs = detail.topSongs
+                activeArtistCollaborators = detail.collaborators
+                activeArtistHasMultipleReleaseTypes = detail.hasMultipleReleaseTypes
+                let oldAlbums = activeArtistAlbums
+                activeArtistAlbums = detail.albums
+                if oldAlbums.count > 200 { LongLists.letGo(oldAlbums) }
                 leaveAlbumThatIsGone()
                 refreshActiveTableTracks()
             } else {
-                activeArtistAlbums = []
+                if resolved.name != previousArtistName {
+                    if activeArtistAlbums.count > 200 { LongLists.letGo(activeArtistAlbums) }
+                    activeArtistAlbums = []
+                    activeArtistTopSongs = []
+                    activeArtistCollaborators = []
+                    activeArtistHasMultipleReleaseTypes = false
+                }
                 refreshActiveTableTracks()
                 let resolvedName = resolved.name
                 albumsTask = Task.detached(priority: .userInitiated) {
-                    let albums = LibraryDatabase.buildAlbums(from: tracks)
+                    let detail = Self.computeArtistDetail(tracks: tracks, artistName: resolvedName)
                     guard !Task.isCancelled else { return }
                     await MainActor.run {
                         guard self.activeEntry?.name == resolvedName else { return }
-                        self.activeArtistAlbums = albums
+                        let oldAlbums = self.activeArtistAlbums
+                        self.activeArtistTopSongs = detail.topSongs
+                        self.activeArtistCollaborators = detail.collaborators
+                        self.activeArtistHasMultipleReleaseTypes = detail.hasMultipleReleaseTypes
+                        self.activeArtistAlbums = detail.albums
+                        if oldAlbums.count > 200 { LongLists.letGo(oldAlbums) }
+                        let hadFilter = self.selectedAlbumFilterID != nil || self.selectedReleaseFilter != .all
                         self.leaveAlbumThatIsGone()
-                        self.refreshActiveTableTracks()
+                        if hadFilter {
+                            self.refreshActiveTableTracks()
+                        }
                     }
                 }
             }
         } else {
+            if activeArtistAlbums.count > 200 { LongLists.letGo(activeArtistAlbums) }
             activeArtistTracks = []
             activeArtistAlbums = []
             activeArtistTopSongs = []
             activeArtistCollaborators = []
+            activeArtistHasMultipleReleaseTypes = false
             leaveAlbumThatIsGone()
             refreshActiveTableTracks()
         }
@@ -1052,6 +1150,8 @@ public struct GenresView: View {
     @State private var activeTableTracks: [Track] = []
     @State private var activeTableTracksRevision: Int = 0
     @State private var indexTask: Task<Void, Never>?
+    @State private var lastBuiltToken: TrackCollectionToken?
+    @State private var inFlightToken: TrackCollectionToken?
     @State private var albumsTask: Task<Void, Never>?
     @State private var actionTask: Task<Void, Never>?
 
@@ -1250,8 +1350,10 @@ public struct GenresView: View {
         }
         .onDisappear {
             LongLists.letGo(tracksByGenre)
+            if activeGenreAlbums.count > 200 { LongLists.letGo(activeGenreAlbums) }
             indexTask?.cancel()
             indexTask = nil
+            inFlightToken = nil
             albumsTask?.cancel()
             albumsTask = nil
             actionTask?.cancel()
@@ -1305,6 +1407,7 @@ public struct GenresView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(palette.background)
+        .measuredOnce()
     }
 
     private func genreIdentityHeader(entry: GenreEntry) -> some View {
@@ -1368,10 +1471,15 @@ public struct GenresView: View {
     // MARK: - Cached Single-Pass Grouping
 
     private func rebuildGenreIndex() {
-        indexTask?.cancel()
-        indexTask = nil
         // Until the list belongs to this page, it can still be that of a playlist, or empty.
         guard appState.isListReady else { return }
+
+        let token = tracksToken
+        if hasLoadedOnce, lastBuiltToken == token { return }
+        if indexTask != nil, inFlightToken == token { return }
+
+        indexTask?.cancel()
+        indexTask = nil
 
         let tracks = appState.displayedTracks
         if tracks.count <= 4_000, !hasLoadedOnce {
@@ -1379,10 +1487,13 @@ public struct GenresView: View {
             self.allEntries = entries
             self.tracksByGenre = map
             self.hasLoadedOnce = true
+            self.lastBuiltToken = token
+            self.inFlightToken = nil
             applyGenreSearch()
             return
         }
 
+        inFlightToken = token
         indexTask = Task.detached(priority: .userInitiated) {
             let (entries, map) = Self.buildGenreIndex(tracks: tracks)
             await MainActor.run {
@@ -1391,6 +1502,9 @@ public struct GenresView: View {
                 LongLists.letGo(self.tracksByGenre)
                 self.tracksByGenre = map
                 self.hasLoadedOnce = true
+                self.lastBuiltToken = token
+                self.inFlightToken = nil
+                self.indexTask = nil
                 self.applyGenreSearch()
             }
         }
@@ -1461,16 +1575,22 @@ public struct GenresView: View {
         } else {
             resolved = filteredEntries.first
         }
+        let previousGenreName = activeEntry?.name
         activeEntry = resolved
         if let resolved {
             let tracks = tracksByGenre[resolved.name] ?? []
             activeGenreTracks = tracks
-            if tracks.count <= 4_000 {
+            if tracks.count <= 200 {
+                let oldAlbums = activeGenreAlbums
                 activeGenreAlbums = LibraryDatabase.buildAlbums(from: tracks)
+                if oldAlbums.count > 200 { LongLists.letGo(oldAlbums) }
                 leaveAlbumThatIsGone()
                 refreshActiveTableTracks()
             } else {
-                activeGenreAlbums = []
+                if resolved.name != previousGenreName {
+                    if activeGenreAlbums.count > 200 { LongLists.letGo(activeGenreAlbums) }
+                    activeGenreAlbums = []
+                }
                 refreshActiveTableTracks()
                 let resolvedName = resolved.name
                 albumsTask = Task.detached(priority: .userInitiated) {
@@ -1478,13 +1598,19 @@ public struct GenresView: View {
                     guard !Task.isCancelled else { return }
                     await MainActor.run {
                         guard self.activeEntry?.name == resolvedName else { return }
+                        let oldAlbums = self.activeGenreAlbums
                         self.activeGenreAlbums = albums
+                        if oldAlbums.count > 200 { LongLists.letGo(oldAlbums) }
+                        let hadFilter = self.selectedAlbumFilterID != nil
                         self.leaveAlbumThatIsGone()
-                        self.refreshActiveTableTracks()
+                        if hadFilter {
+                            self.refreshActiveTableTracks()
+                        }
                     }
                 }
             }
         } else {
+            if activeGenreAlbums.count > 200 { LongLists.letGo(activeGenreAlbums) }
             activeGenreTracks = []
             activeGenreAlbums = []
             leaveAlbumThatIsGone()
@@ -1519,7 +1645,7 @@ func listed<Entry>(_ name: String, in entries: [Entry], by path: KeyPath<Entry, 
 
 // MARK: - Shared Horizontal Album Strip
 
-private struct MiniAlbumStripView: View {
+internal struct MiniAlbumStripView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -1528,7 +1654,25 @@ private struct MiniAlbumStripView: View {
     let onPlayAlbum: (AlbumSummary) -> Void
     let onPlayNextAlbum: (AlbumSummary) -> Void
     let onQueueAlbum: (AlbumSummary) -> Void
+    /// For tests: called with the ID of every album tile that is built.
+    var tileBuilt: ((String) -> Void)? = nil
     @State private var pendingFilterTapTask: Task<Void, Never>?
+
+    internal init(
+        albums: [AlbumSummary],
+        selectedAlbumID: Binding<String?>,
+        onPlayAlbum: @escaping (AlbumSummary) -> Void,
+        onPlayNextAlbum: @escaping (AlbumSummary) -> Void,
+        onQueueAlbum: @escaping (AlbumSummary) -> Void,
+        tileBuilt: ((String) -> Void)? = nil
+    ) {
+        self.albums = albums
+        self._selectedAlbumID = selectedAlbumID
+        self.onPlayAlbum = onPlayAlbum
+        self.onPlayNextAlbum = onPlayNextAlbum
+        self.onQueueAlbum = onQueueAlbum
+        self.tileBuilt = tileBuilt
+    }
 
     private var tileWidth: CGFloat {
         switch textSize {
@@ -1539,106 +1683,143 @@ private struct MiniAlbumStripView: View {
         }
     }
 
+    private func heightProbe(artSize: CGFloat) -> some View {
+        ZStack {
+            VStack(spacing: 5) {
+                Color.clear.frame(width: artSize, height: artSize)
+                Text("All Albums")
+                    .font(SKTokens.captionFont(textSize, weight: .semibold))
+                Text("\(albums.count) total")
+                    .font(SKTokens.monoCaption(textSize))
+            }
+            .frame(width: tileWidth)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Color.clear.frame(width: artSize, height: artSize)
+                Text(verbatim: "M")
+                    .font(SKTokens.captionFont(textSize, weight: .medium))
+                    .lineLimit(1)
+                Text(verbatim: "2024")
+                    .font(SKTokens.monoCaption(textSize))
+                    .lineLimit(1)
+            }
+            .frame(width: tileWidth)
+        }
+        .padding(.vertical, 8)
+        .hidden()
+        .accessibilityHidden(true)
+    }
+
     var body: some View {
         let artSize = tileWidth - 4
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 10) {
-                let allSelected = (selectedAlbumID == nil)
-                Button {
-                    selectedAlbumID = nil
-                } label: {
-                    VStack(spacing: 5) {
-                        Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(allSelected ? palette.ink : palette.secondaryInk)
-                            .frame(width: artSize, height: artSize)
-                            .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
-                                    .strokeBorder(allSelected ? palette.ink : palette.hairline, lineWidth: allSelected ? 2 : 0.75)
-                            )
-                        Text("All Albums")
-                            .font(SKTokens.captionFont(textSize, weight: allSelected ? .semibold : .medium))
-                            .foregroundStyle(palette.ink)
-                        Text("\(albums.count) total")
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
-                    .frame(width: tileWidth)
-                }
-                .buttonStyle(.plain)
+        let tileCount = 1 + albums.count
+        let contentWidth = CGFloat(tileCount) * tileWidth + CGFloat(max(0, tileCount - 1)) * 10
+        // Height comes from a single hidden prototype tile so ScrollView receives a finite height and
+        // LazyHStack receives an explicit width, building only the tiles in sight instead of all albums.
+        heightProbe(artSize: artSize)
+            .heightOfItsOwn()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 10) {
+                        let allSelected = (selectedAlbumID == nil)
+                        Button {
+                            selectedAlbumID = nil
+                        } label: {
+                            VStack(spacing: 5) {
+                                Image(systemName: "square.grid.2x2")
+                                    .font(.system(size: 18, weight: .regular))
+                                    .foregroundStyle(allSelected ? palette.ink : palette.secondaryInk)
+                                    .frame(width: artSize, height: artSize)
+                                    .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                            .strokeBorder(allSelected ? palette.ink : palette.hairline, lineWidth: allSelected ? 2 : 0.75)
+                                    )
+                                Text("All Albums")
+                                    .font(SKTokens.captionFont(textSize, weight: allSelected ? .semibold : .medium))
+                                    .foregroundStyle(palette.ink)
+                                Text("\(albums.count) total")
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(palette.secondaryInk)
+                            }
+                            .frame(width: tileWidth)
+                        }
+                        .buttonStyle(.plain)
 
-                ForEach(albums) { album in
-                    let isSelected = selectedAlbumID == album.id
-                    let fallbackPath = album.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
-                    Button {
-                        if NSApp.currentEvent?.clickCount == 2 {
-                            pendingFilterTapTask?.cancel()
-                            pendingFilterTapTask = nil
-                            onPlayAlbum(album)
-                        } else {
-                            pendingFilterTapTask?.cancel()
-                            pendingFilterTapTask = nil
-                            guard isSelected else {
-                                selectedAlbumID = album.id
-                                return
+                        ForEach(albums) { album in
+                            let isSelected = selectedAlbumID == album.id
+                            let fallbackPath = album.trackIDs.first.flatMap { appState.tracksByID[$0]?.filePath }
+                            Button {
+                                if NSApp.currentEvent?.clickCount == 2 {
+                                    pendingFilterTapTask?.cancel()
+                                    pendingFilterTapTask = nil
+                                    onPlayAlbum(album)
+                                } else {
+                                    pendingFilterTapTask?.cancel()
+                                    pendingFilterTapTask = nil
+                                    guard isSelected else {
+                                        selectedAlbumID = album.id
+                                        return
+                                    }
+                                    // Clearing the filter waits, so double-clicking the selected album plays it and keeps it selected.
+                                    let delayNs = UInt64(min(0.20, max(0.14, NSEvent.doubleClickInterval * 0.42)) * 1_000_000_000)
+                                    pendingFilterTapTask = Task { @MainActor in
+                                        try? await Task.sleep(nanoseconds: delayNs)
+                                        guard !Task.isCancelled else { return }
+                                        pendingFilterTapTask = nil
+                                        selectedAlbumID = nil
+                                    }
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    CachedArtworkView(
+                                        hash: album.artworkHash,
+                                        fallbackPath: fallbackPath,
+                                        size: artSize,
+                                        cornerRadius: SKTokens.artworkRadius
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                            .strokeBorder(isSelected ? palette.accent : Color.clear, lineWidth: 2)
+                                    )
+                                    Text(GroupedNames.shown(album.album))
+                                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                                        .foregroundStyle(palette.ink)
+                                        .lineLimit(1)
+                                    Text(album.year.map(String.init) ?? countText(album.trackCount, "track"))
+                                        .font(SKTokens.monoCaption(textSize))
+                                        .foregroundStyle(palette.secondaryInk)
+                                        .lineLimit(1)
+                                }
+                                .frame(width: tileWidth)
+                                .contentShape(Rectangle())
                             }
-                            // Clearing the filter waits, so double-clicking the selected album plays it and keeps it selected.
-                            let delayNs = UInt64(min(0.20, max(0.14, NSEvent.doubleClickInterval * 0.42)) * 1_000_000_000)
-                            pendingFilterTapTask = Task { @MainActor in
-                                try? await Task.sleep(nanoseconds: delayNs)
-                                guard !Task.isCancelled else { return }
-                                pendingFilterTapTask = nil
-                                selectedAlbumID = nil
+                            .buttonStyle(.plain)
+                            .onAppear { tileBuilt?(album.id) }
+                            .contextMenu {
+                                Button("Play Album") { onPlayAlbum(album) }
+                                Button("Play Next") { onPlayNextAlbum(album) }
+                                Button("Add to Queue") { onQueueAlbum(album) }
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("Album \(album.album)")
+                            .accessibilityHint("Press to filter tracks, or use Play Album action")
+                            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+                            .accessibilityAction(named: "Play Album") {
+                                onPlayAlbum(album)
                             }
                         }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            CachedArtworkView(
-                                hash: album.artworkHash,
-                                fallbackPath: fallbackPath,
-                                size: artSize,
-                                cornerRadius: SKTokens.artworkRadius
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
-                                    .strokeBorder(isSelected ? palette.accent : Color.clear, lineWidth: 2)
-                            )
-                            Text(GroupedNames.shown(album.album))
-                                .font(SKTokens.captionFont(textSize, weight: .medium))
-                                .foregroundStyle(palette.ink)
-                                .lineLimit(1)
-                            Text(album.year.map(String.init) ?? countText(album.trackCount, "track"))
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(palette.secondaryInk)
-                        }
-                        .frame(width: tileWidth)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("Play Album") { onPlayAlbum(album) }
-                        Button("Play Next") { onPlayNextAlbum(album) }
-                        Button("Add to Queue") { onQueueAlbum(album) }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Album \(album.album)")
-                    .accessibilityHint("Press to filter tracks, or use Play Album action")
-                    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
-                    .accessibilityAction(named: "Play Album") {
-                        onPlayAlbum(album)
-                    }
+                    .frame(width: contentWidth, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-        }
-        // As high as its tiles. Otherwise it takes half of the height that the songs below need.
-        .heightOfItsOwn()
-        .background(palette.background)
-        .onDisappear {
-            pendingFilterTapTask?.cancel()
-            pendingFilterTapTask = nil
-        }
+            .background(palette.background)
+            .onDisappear {
+                pendingFilterTapTask?.cancel()
+                pendingFilterTapTask = nil
+            }
     }
 }
