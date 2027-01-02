@@ -633,13 +633,13 @@ public enum MP4TagCodec {
                 case "SYNCEDLYRICS":
                     track.lyricsSyncedLRC = first
                 case "REPLAYGAIN_TRACK_GAIN":
-                    track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(first)
+                    if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainTrackDb = v }
                 case "REPLAYGAIN_TRACK_PEAK":
-                    track.replayGainTrackPeak = Double(first)
+                    if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainTrackPeak = v }
                 case "REPLAYGAIN_ALBUM_GAIN":
-                    track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(first)
+                    if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainAlbumDb = v }
                 case "REPLAYGAIN_ALBUM_PEAK":
-                    track.replayGainAlbumPeak = Double(first)
+                    if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainAlbumPeak = v }
                 case "MUSICBRAINZ RELEASE TRACK ID":
                     track.musicBrainzTrackID = first
                 case "MUSICBRAINZ TRACK ID":

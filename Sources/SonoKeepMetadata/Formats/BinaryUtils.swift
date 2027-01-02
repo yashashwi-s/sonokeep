@@ -366,8 +366,18 @@ internal enum TagParseHelpers {
             .replacingOccurrences(of: "\u{2212}", with: "-")
             .replacingOccurrences(of: ",", with: ".")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let gain = Double(cleaned), gain.isFinite else { return nil }
+        guard let gain = Double(cleaned), gain.isFinite, (-60.0...60.0).contains(gain) else { return nil }
         return gain
+    }
+
+    /// A believable ReplayGain peak amplitude (0 < peak <= 16), matching ReplayGainProcessor.
+    static func parseReplayGainPeak(_ raw: String) -> Double? {
+        guard raw.utf8.count < 1_000 else { return nil }
+        let cleaned = raw
+            .replacingOccurrences(of: ",", with: ".")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let peak = Double(cleaned), peak.isFinite, peak > 0, peak <= 16.0 else { return nil }
+        return peak
     }
 
     static func formatReplayGainDb(_ value: Double) -> String {

@@ -608,10 +608,14 @@ public enum APEv2Codec {
             case "STYLE": TagParseHelpers.appendUnique(vals, to: &styles)
             case "LYRICS": track.lyricsPlain = first
             case "SYNCEDLYRICS": track.lyricsSyncedLRC = first
-            case "REPLAYGAIN_TRACK_GAIN": track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(first)
-            case "REPLAYGAIN_TRACK_PEAK": track.replayGainTrackPeak = Double(first)
-            case "REPLAYGAIN_ALBUM_GAIN": track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(first)
-            case "REPLAYGAIN_ALBUM_PEAK": track.replayGainAlbumPeak = Double(first)
+            case "REPLAYGAIN_TRACK_GAIN":
+                if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainTrackDb = v }
+            case "REPLAYGAIN_TRACK_PEAK":
+                if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainTrackPeak = v }
+            case "REPLAYGAIN_ALBUM_GAIN":
+                if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainAlbumDb = v }
+            case "REPLAYGAIN_ALBUM_PEAK":
+                if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainAlbumPeak = v }
             case "MUSICBRAINZ_RELEASETRACKID": track.musicBrainzTrackID = first
             case "MUSICBRAINZ_TRACKID": track.musicBrainzRecordingID = first
             case "MUSICBRAINZ_ALBUMID": track.musicBrainzReleaseID = first

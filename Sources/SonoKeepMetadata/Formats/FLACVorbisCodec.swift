@@ -138,20 +138,22 @@ public enum VorbisCommentCodec {
             case "SYNCEDLYRICS":
                 if !val.isEmpty { track.lyricsSyncedLRC = val }
             case "REPLAYGAIN_TRACK_GAIN":
-                track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(trimmed)
+                if let v = TagParseHelpers.parseReplayGainDb(trimmed) { track.replayGainTrackDb = v }
             case "REPLAYGAIN_TRACK_PEAK":
-                track.replayGainTrackPeak = Double(trimmed)
+                if let v = TagParseHelpers.parseReplayGainPeak(trimmed) { track.replayGainTrackPeak = v }
             case "REPLAYGAIN_ALBUM_GAIN":
-                track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(trimmed)
+                if let v = TagParseHelpers.parseReplayGainDb(trimmed) { track.replayGainAlbumDb = v }
             case "REPLAYGAIN_ALBUM_PEAK":
-                track.replayGainAlbumPeak = Double(trimmed)
+                if let v = TagParseHelpers.parseReplayGainPeak(trimmed) { track.replayGainAlbumPeak = v }
             case "R128_TRACK_GAIN":
-                if track.replayGainTrackDb == nil, let q78 = Double(trimmed) {
-                    track.replayGainTrackDb = (q78 / 256.0) + 5.0
+                if track.replayGainTrackDb == nil, let q78 = Double(trimmed), q78.isFinite {
+                    let db = (q78 / 256.0) + 5.0
+                    if (-60.0...60.0).contains(db) { track.replayGainTrackDb = db }
                 }
             case "R128_ALBUM_GAIN":
-                if track.replayGainAlbumDb == nil, let q78 = Double(trimmed) {
-                    track.replayGainAlbumDb = (q78 / 256.0) + 5.0
+                if track.replayGainAlbumDb == nil, let q78 = Double(trimmed), q78.isFinite {
+                    let db = (q78 / 256.0) + 5.0
+                    if (-60.0...60.0).contains(db) { track.replayGainAlbumDb = db }
                 }
             case "MUSICBRAINZ_RELEASETRACKID":
                 if !trimmed.isEmpty { track.musicBrainzTrackID = trimmed }

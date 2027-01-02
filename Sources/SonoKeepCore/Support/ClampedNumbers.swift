@@ -46,10 +46,10 @@ public extension Track {
         cueEndSeconds = Self.believableSeconds(cueEndSeconds)
         resumePositionSeconds = Self.believableSeconds(resumePositionSeconds)
 
-        replayGainTrackDb = within(-200...200, replayGainTrackDb)
-        replayGainAlbumDb = within(-200...200, replayGainAlbumDb)
-        replayGainTrackPeak = within(0...1_000, replayGainTrackPeak)
-        replayGainAlbumPeak = within(0...1_000, replayGainAlbumPeak)
+        replayGainTrackDb = within(-60...60, replayGainTrackDb)
+        replayGainAlbumDb = within(-60...60, replayGainAlbumDb)
+        replayGainTrackPeak = replayGainTrackPeak.flatMap { $0 > 0 && $0 <= 16 ? $0 : nil }
+        replayGainAlbumPeak = replayGainAlbumPeak.flatMap { $0 > 0 && $0 <= 16 ? $0 : nil }
 
         rating = min(100, max(0, rating))
         playCount = min(Int(Int32.max), max(0, playCount))

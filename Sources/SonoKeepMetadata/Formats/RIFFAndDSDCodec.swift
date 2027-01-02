@@ -1551,10 +1551,14 @@ public enum RIFFAndDSDCodec {
                 }
                 track.rating = mapped
             }
-        case "REPLAYGAIN_TRACK_GAIN": track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(strVal)
-        case "REPLAYGAIN_TRACK_PEAK": track.replayGainTrackPeak = Double(strVal)
-        case "REPLAYGAIN_ALBUM_GAIN": track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(strVal)
-        case "REPLAYGAIN_ALBUM_PEAK": track.replayGainAlbumPeak = Double(strVal)
+        case "REPLAYGAIN_TRACK_GAIN":
+            if let v = TagParseHelpers.parseReplayGainDb(strVal) { track.replayGainTrackDb = v }
+        case "REPLAYGAIN_TRACK_PEAK":
+            if let v = TagParseHelpers.parseReplayGainPeak(strVal) { track.replayGainTrackPeak = v }
+        case "REPLAYGAIN_ALBUM_GAIN":
+            if let v = TagParseHelpers.parseReplayGainDb(strVal) { track.replayGainAlbumDb = v }
+        case "REPLAYGAIN_ALBUM_PEAK":
+            if let v = TagParseHelpers.parseReplayGainPeak(strVal) { track.replayGainAlbumPeak = v }
         case "MUSICBRAINZ/TRACK ID": track.musicBrainzRecordingID = strVal
         case "MUSICBRAINZ/ALBUM ID": track.musicBrainzReleaseID = strVal
         case "MUSICBRAINZ/ARTIST ID": track.musicBrainzArtistID = strVal

@@ -350,6 +350,37 @@ final class DamagedFileTests: XCTestCase {
         }
     }
 
+    /// Impossible ReplayGain gains (outside -60...60 dB) and peaks (<= 0 or > 16) are ignored,
+    /// matching ReplayGainProcessor so broken tags neither show in the inspector nor lead ReplayGain sorts.
+    func testImpossibleReplayGainValuesAreIgnored() throws {
+        XCTAssertEqual(TagParseHelpers.parseReplayGainDb("-8.42 dB"), -8.42)
+        XCTAssertEqual(TagParseHelpers.parseReplayGainDb("+59.5 dB"), 59.5)
+        for bad in ["-61 dB", "+61 dB", "-180 dB", "+199 dB", "+500 dB", "nan", "inf"] {
+            XCTAssertNil(TagParseHelpers.parseReplayGainDb(bad), bad)
+        }
+        XCTAssertEqual(TagParseHelpers.parseReplayGainPeak("0.987654"), 0.987654)
+        XCTAssertEqual(TagParseHelpers.parseReplayGainPeak("15.5"), 15.5)
+        for bad in ["0", "0.000000", "-0.5", "16.5", "500", "32768", "nan", "inf"] {
+            XCTAssertNil(TagParseHelpers.parseReplayGainPeak(bad), bad)
+        }
+
+        func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
+        }
+        let frames = joined(
+            frame("TIT2", joined([3], Array("Song".utf8))),
+            frame("TXXX", joined([3], Array("REPLAYGAIN_TRACK_GAIN".utf8), [0], Array("+199.0 dB".utf8))),
+            frame("TXXX", joined([3], Array("REPLAYGAIN_TRACK_PEAK".utf8), [0], Array("500.0".utf8)))
+        )
+        var file = joined(Array("ID3".utf8), [4, 0, 0, 0, 0, 0, UInt8(frames.count)], frames)
+        for _ in 0..<20 { file += joined([0xFF, 0xFB, 0x90, 0x64], [UInt8](repeating: 0, count: 413)) }
+        let url = tempDir.appendingPathComponent("rg-bad.mp3")
+        try Data(file).write(to: url)
+        let (track, _) = try MetadataIO.readTrack(at: url)
+        XCTAssertNil(track.replayGainTrackDb)
+        XCTAssertNil(track.replayGainTrackPeak)
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
