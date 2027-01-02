@@ -156,6 +156,50 @@ final class DamagedFileTests: XCTestCase {
         }
     }
 
+    /// The bytes that ended a listener's first scan with version 1.0.1: 2,967,994,880 plays. Such a count is no count,
+    /// a real one beside it still counts, and a rename leaves the bytes in the file as they were.
+    func testRandomBytesInThePlayCountAreNotShownAsPlays() async throws {
+        func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
+        }
+        let random: [UInt8] = [0xB0, 0xE8, 0x02, 0x00]
+        let player = Array("Windows Media Player 9 Series".utf8)
+        let database = try LibraryDatabase(inMemory: true)
+        let cases: [(name: String, popm: [UInt8], pcnt: [UInt8]?, plays: Int)] = [
+            ("random", random, nil, 0), ("both", random, random, 0), ("counter", [0, 0, 0, 0], random, 0),
+            ("real beside it", random, [0, 0, 0, 12], 12), ("real", [0, 0, 0, 7], nil, 7),
+            ("many", [0, 0x0F, 0x42, 0x40], nil, 1_000_000), ("too many", [0, 0x0F, 0x42, 0x41], nil, 0)
+        ]
+        for (index, item) in cases.enumerated() {
+            let popm = frame("POPM", joined(player, [0, 196], item.popm))
+            let frames = joined(
+                frame("TIT2", joined([3], Array("Song".utf8))), popm, item.pcnt.map { frame("PCNT", $0) } ?? []
+            )
+            var file = joined(Array("ID3".utf8), [4, 0, 0, 0, 0, 0, UInt8(frames.count)], frames)
+            for _ in 0..<20 { file += joined([0xFF, 0xFB, 0x90, 0x64], [UInt8](repeating: 0, count: 413)) }
+            let url = tempDir.appendingPathComponent("plays\(index).mp3")
+            try Data(file).write(to: url)
+
+            var (track, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertEqual(track.playCount, item.plays, item.name)
+            XCTAssertEqual(track.rating, 80, item.name)
+            try await database.upsertTracks([track])
+            let stored = try await database.fetchTrack(id: track.id)
+            XCTAssertEqual(stored?.playCount, item.plays, item.name)
+
+            track.title = "Renamed"
+            let renamed = try MetadataIO.serializeUpdatedFile(
+                originalData: Data(file), fileExtension: "mp3", track: track, artworks: []
+            )
+            XCTAssertNotNil(renamed.range(of: Data("Renamed".utf8)), item.name)
+            XCTAssertNotNil(renamed.range(of: Data(joined(player, [0, 196], item.popm))), item.name)
+        }
+
+        XCTAssertNil(TagParseHelpers.believableCount(nil))
+        XCTAssertNil(TagParseHelpers.believableCount(-1))
+        XCTAssertEqual(TagParseHelpers.believableCount(0), 0)
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
@@ -180,10 +224,10 @@ final class DamagedFileTests: XCTestCase {
             var (track, _) = try MetadataIO.readTrack(at: url)
             XCTAssertEqual(track.title, "Song")
             XCTAssertEqual(track.bpm ?? 0, bpm == "123.4" ? 123 : 0, bpm)
-            XCTAssertEqual(track.playCount, Int(Int32.max))
+            XCTAssertEqual(track.playCount, 0)
             try await database.upsertTracks([track])
             let stored = try await database.fetchTrack(id: track.id)
-            XCTAssertEqual(stored?.playCount, Int(Int32.max))
+            XCTAssertEqual(stored?.playCount, 0)
 
             // An edit made elsewhere in the app can go past the limit too.
             track.playCount = .max

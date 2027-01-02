@@ -170,9 +170,11 @@ public enum VorbisCommentCodec {
             case "FMPS_RATING":
                 if let r = TagParseHelpers.parseFMPSRatingString(trimmed) { track.rating = r }
             case "PLAYCOUNT", "PLAY_COUNT", "FMPS_PLAYCOUNT":
-                if let p = Int(trimmed) { track.playCount = max(track.playCount, p) }
+                if let p = TagParseHelpers.believableCount(Int(trimmed)) {
+                    track.playCount = max(track.playCount, p)
+                }
             case "SKIPCOUNT":
-                if let s = Int(trimmed) { track.skipCount = s }
+                if let s = TagParseHelpers.believableCount(Int(trimmed)) { track.skipCount = s }
             case "LOVED":
                 track.isLoved = TagParseHelpers.parseBoolFlag(trimmed)
             case "METADATA_BLOCK_PICTURE":

@@ -678,12 +678,13 @@ public enum ID3TagCodec {
                     if rating > 0 {
                         track.rating = TagParseHelpers.popmToRating(rating)
                     }
-                    if let count, count > track.playCount {
+                    if let count = TagParseHelpers.believableCount(count), count > track.playCount {
                         track.playCount = count
                     }
                 }
             case "PCNT":
-                if let count = decodeBigEndianVariableInt(payload), count > track.playCount {
+                if let count = TagParseHelpers.believableCount(decodeBigEndianVariableInt(payload)),
+                   count > track.playCount {
                     track.playCount = count
                 }
             case "APIC":
@@ -1593,13 +1594,13 @@ public enum ID3TagCodec {
         case "GAPLESS":
             track.isGapless = TagParseHelpers.parseBoolFlag(first)
         case "SKIPCOUNT":
-            if let s = Int(first) { track.skipCount = s }
+            if let s = TagParseHelpers.believableCount(Int(first)) { track.skipCount = s }
         case "LOVED":
             track.isLoved = TagParseHelpers.parseBoolFlag(first)
         case "RATING":
             if let r = TagParseHelpers.parseRatingString(first) { track.rating = r }
         case "PLAYCOUNT", "PLAY_COUNT":
-            if let p = Int(first) { track.playCount = max(track.playCount, p) }
+            if let p = TagParseHelpers.believableCount(Int(first)) { track.playCount = max(track.playCount, p) }
         default:
             var existing = track.customFields[description] ?? []
             TagParseHelpers.appendUnique(values, to: &existing)

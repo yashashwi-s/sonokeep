@@ -618,9 +618,9 @@ public enum APEv2Codec {
             case "RATING":
                 if let r = TagParseHelpers.parseRatingString(first) { track.rating = r }
             case "PLAYCOUNT":
-                if let p = Int(first) { track.playCount = p }
+                if let p = TagParseHelpers.believableCount(Int(first)) { track.playCount = p }
             case "SKIPCOUNT":
-                if let s = Int(first) { track.skipCount = s }
+                if let s = TagParseHelpers.believableCount(Int(first)) { track.skipCount = s }
             case "LOVED":
                 track.isLoved = TagParseHelpers.parseBoolFlag(first)
             default:

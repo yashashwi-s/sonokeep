@@ -278,6 +278,13 @@ internal enum ImageInspectHelper {
 // MARK: - String & Number Parsing Helpers
 
 internal enum TagParseHelpers {
+    /// A play or skip count as a tag states it, or nil when no song can have it. Some taggers leave random bytes
+    /// where the count belongs, which read as billions of plays and would lead every list of most played songs.
+    static func believableCount(_ count: Int?) -> Int? {
+        guard let count, (0...1_000_000).contains(count) else { return nil }
+        return count
+    }
+
     static func parsePair(_ raw: String) -> (Int?, Int?) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (nil, nil) }
