@@ -1,0 +1,12 @@
+launch en
+sleep 6
+size 1440 860
+sleep 1
+expand
+sleep 1
+launch ko
+sleep 5
+size 1440 860
+sleep 1
+tour
+quit
