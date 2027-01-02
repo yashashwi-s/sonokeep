@@ -595,8 +595,8 @@ public enum MusicBeeImporter {
             isLoved = true
         }
 
-        let playCount = max(0, intValue(d, keys: ["Play Count", "PlayCount"]) ?? 0)
-        let skipCount = max(0, intValue(d, keys: ["Skip Count", "SkipCount"]) ?? 0)
+        let playCount = TagParseHelpers.believableCount(intValue(d, keys: ["Play Count", "PlayCount"])) ?? 0
+        let skipCount = TagParseHelpers.believableCount(intValue(d, keys: ["Skip Count", "SkipCount"])) ?? 0
         let dateAdded = dateValue(d, keys: ["Date Added", "DateAdded"]) ?? Date()
         let dateModified = dateValue(d, keys: ["Date Modified", "DateModified"]) ?? dateAdded
         let lastPlayed = dateValue(d, keys: ["Play Date UTC", "Last Played", "LastPlayed", "PlayDateUTC"])

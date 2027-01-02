@@ -614,7 +614,7 @@ public enum Foobar2000Importer {
 
         for raw in delegate.entries {
             let rating: Int? = raw.ratingRaw.flatMap { statisticsRating($0) }
-            let playCount: Int? = raw.countRaw.flatMap { Int($0) }.map { max(0, $0) }
+            let playCount: Int? = raw.countRaw.flatMap { TagParseHelpers.believableCount(Int($0)) }
             let added = raw.addedRaw.flatMap { parseFoobarTimestamp($0) }
             let firstPlayed = raw.firstPlayedRaw.flatMap { parseFoobarTimestamp($0) }
             let lastPlayed = raw.lastPlayedRaw.flatMap { parseFoobarTimestamp($0) }

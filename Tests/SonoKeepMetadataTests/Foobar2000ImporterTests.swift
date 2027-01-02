@@ -156,6 +156,11 @@ final class Foobar2000ImporterTests: XCTestCase {
         XCTAssertEqual(stats[0].firstPlayed?.timeIntervalSince1970 ?? 0, firstPlayedDate.timeIntervalSince1970, accuracy: 1.0)
         XCTAssertEqual(stats[0].lastPlayed?.timeIntervalSince1970 ?? 0, lastPlayedDate.timeIntervalSince1970, accuracy: 1.0)
 
+        let impossible = try Foobar2000Importer.importPlaybackStatistics(
+            data: Data(xml.replacingOccurrences(of: "Count=\"33\"", with: "Count=\"2967994880\"").utf8), pathRemappings: []
+        )
+        XCTAssertEqual(impossible.map(\.playCount), [nil, 12])
+
         XCTAssertEqual(stats[1].filePath, "/Users/alex/Music/Autechre/Amber/02 Montreal.flac")
         XCTAssertEqual(stats[1].rating, 80)
         XCTAssertEqual(stats[1].playCount, 12)

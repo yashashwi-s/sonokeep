@@ -171,6 +171,27 @@ final class MusicBeeImporterTests: XCTestCase {
         XCTAssertEqual(pl.trackIDs, [t1.id, t2.id])
     }
 
+    /// Random bytes in a song's tag read as billions of plays. An export from another player can hold them too.
+    func testPlayCountsNoSongCanHaveAreLeftOut() throws {
+        func song(_ id: Int, plays: Int, skips: Int) -> String {
+            """
+            <key>\(id)</key><dict><key>Track ID</key><integer>\(id)</integer><key>Name</key><string>Song \(id)</string>
+            <key>Play Count</key><integer>\(plays)</integer><key>Skip Count</key><integer>\(skips)</integer>
+            <key>Location</key><string>file://localhost/C:/Music/\(id).mp3</string></dict>
+            """
+        }
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict><key>Major Version</key><integer>1</integer><key>Tracks</key><dict>
+        \(song(1, plays: 2_967_994_880, skips: 3))\(song(2, plays: 27, skips: 2_967_994_880))\(song(3, plays: -4, skips: -1))
+        </dict></dict></plist>
+        """
+        let tracks = try MusicBeeImporter.importLibrary(data: Data(xml.utf8), pathRemappings: []).tracks
+            .sorted { $0.title < $1.title }
+        XCTAssertEqual(tracks.map(\.playCount), [0, 27, 0])
+        XCTAssertEqual(tracks.map(\.skipCount), [3, 0, 0])
+    }
+
     func testImportNativeElementMusicBeeXMLAndExternalM3U8AndXSPFPlaylists() throws {
         let dir = try TestAudioFixtures.makeTempDirectory(prefix: "MusicBeeTests")
         defer { try? FileManager.default.removeItem(at: dir) }

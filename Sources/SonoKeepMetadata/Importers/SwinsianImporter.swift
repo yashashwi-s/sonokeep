@@ -153,8 +153,8 @@ public enum SwinsianImporter {
                 normalizedRating = min(100, rawRating)
             }
 
-            let playCount = max(0, readInt(trackStmt, 20) ?? 0)
-            let skipCount = max(0, readInt(trackStmt, 21) ?? 0)
+            let playCount = TagParseHelpers.believableCount(readInt(trackStmt, 20)) ?? 0
+            let skipCount = TagParseHelpers.believableCount(readInt(trackStmt, 21)) ?? 0
             let isLoved = (readInt(trackStmt, 22) ?? 0) != 0
             let dateAdded = readSwinsianDate(trackStmt, 23) ?? Date()
             let lastPlayed = readSwinsianDate(trackStmt, 24)
