@@ -99,9 +99,9 @@ struct SessionLinesView: View {
             Button(musicText("lines.trace", "Trace")) { search() }
         }
         let searchToggles = HStack(spacing: 12) {
-            Toggle(musicText("lines.strict", "Same track only"), isOn: $journey.strict)
-            Toggle(musicText("lines.publication", "Shared label"), isOn: $journey.labels).disabled(journey.strict)
-            Toggle(musicText("lines.text", "Itinerary"), isOn: $journey.itinerary)
+            AccentToggle(musicText("lines.strict", "Same track only"), isOn: $journey.strict)
+            AccentToggle(musicText("lines.publication", "Shared label"), isOn: $journey.labels).disabled(journey.strict)
+            AccentToggle(musicText("lines.text", "Itinerary"), isOn: $journey.itinerary)
         }
         VStack(alignment: .leading, spacing: 12) {
             Group {

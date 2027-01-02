@@ -1294,7 +1294,7 @@ public struct DuplicateQualityMatrixView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Toggle("Merge play stats into kept copy", isOn: $mergePlayStatsIntoKept)
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(SKTokens.bodyFont(textSize))
 
             HStack(spacing: SKTokens.space8) {

@@ -393,7 +393,7 @@ struct RehearsalView: View {
                 Stepper("A \(deck.drive.sourceReference.hz.formatted()) Hz", value: Binding(
                     get: { deck.drive.sourceReference.hz }, set: { deck.drive.sourceReference = .custom(hz: $0) }
                 ), in: 415...466)
-                Toggle("→ 432 Hz", isOn: Binding(get: { deck.drive.targetReferenceHz != nil },
+                AccentToggle("→ 432 Hz", isOn: Binding(get: { deck.drive.targetReferenceHz != nil },
                     set: { deck.drive.targetReferenceHz = $0 ? 432 : nil }))
                 Spacer()
                 Text("−50¢")
@@ -408,7 +408,7 @@ struct RehearsalView: View {
     private var ramp: some View {
         @Bindable var deck = deck
         return HStack(spacing: 0) {
-            Toggle(musicText("deck.ramp", "Speed ramp"), isOn: $deck.ramp).disabled(deck.drive.mode == .tape).padding(.trailing, 24)
+            AccentToggle(musicText("deck.ramp", "Speed ramp"), isOn: $deck.ramp).disabled(deck.drive.mode == .tape).padding(.trailing, 24)
             ForEach(0..<6, id: \.self) { index in
                 let active = deck.pass.map { min($0,5) == index } ?? false
                 let value = Int((RehearsalMath.rate(pass: index, plan: deck.training)*100).rounded())

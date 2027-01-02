@@ -619,7 +619,7 @@ private struct GeneralSettingsPane: View {
                             .disabled(!appState.preferences.spotlightIndexingEnabled)
                         }
 
-                        Toggle("Index music in Spotlight", isOn: Binding(
+                        AccentToggle("Index music in Spotlight", isOn: Binding(
                             get: { appState.preferences.spotlightIndexingEnabled },
                             set: { val in
                                 appState.preferences.spotlightIndexingEnabled = val
@@ -850,7 +850,7 @@ private struct WorkspaceSettingsPane: View {
                             get: { sidebarConfig.isSectionVisible(section) },
                             set: { _ = appState.setSidebarSectionVisible(section, visible: $0) }
                         ))
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .disabled(!sidebarConfig.canHideSection(section))
 
                         Spacer(minLength: 8)
@@ -1667,7 +1667,7 @@ private struct SourcesSettingsPane: View {
                                         scheduleSourceSave(immediate: true)
                                     }
                                 ))
-                                .toggleStyle(.checkbox)
+                                .accentCheckbox()
                                 .controlSize(.small)
                                 .disabled(isLastSelectedFormat)
                                 .help(isLastSelectedFormat ? "Keep at least one format, or turn off Restrict Audio Formats to allow all." : "")

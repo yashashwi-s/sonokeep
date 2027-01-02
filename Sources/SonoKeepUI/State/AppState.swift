@@ -2009,6 +2009,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Set while macOS mutes the current output, or has its volume at zero. SonoKeep's own volume cannot help then.
     @Published public internal(set) var systemOutputSilence: SystemOutputSilence?
     private var silentOutputWarningTask: Task<Void, Never>?
+    var isHandingVolumeToMac = false
     /// The silent output that was already pointed out, until it can be heard again.
     private var warnedSilentOutputUID: String?
     @Published public var volume: Float = 1.0 {
@@ -3834,6 +3835,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 // `$activeOutputDevice` reports before the engine's own values have changed.
                 Task { @MainActor [weak self] in self?.syncRadioOutputDevice() }
             }
+            .store(in: &cancellables)
+
+        playbackEngine.systemOutputVolume.$level
+            .map { $0 != nil }
+            .combineLatest($activeOutputDevice.map { $0?.uid }, $volume.map { $0 < 1 })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.handVolumeToMacIfNeeded() }
             .store(in: &cancellables)
 
         playbackEngine.$systemOutputSilence

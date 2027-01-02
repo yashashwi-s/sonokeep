@@ -404,7 +404,7 @@ private struct AnnotatedFolioTimestampToggle: View {
         let resolvedTS = effectiveUseLive ? playbackProgress.currentTimeSeconds : manualTimeSeconds
         HStack(spacing: 8) {
             Toggle("At \(WaveformSeekbarView.formatTimestamp(resolvedTS))", isOn: $useCurrentTime)
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(SKTokens.monoCaption(textSize))
                 .monospacedDigit()
                 .disabled(!isCurrentTrack)

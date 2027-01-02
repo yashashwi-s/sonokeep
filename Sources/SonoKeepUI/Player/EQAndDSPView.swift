@@ -511,9 +511,10 @@ public struct EQAndDSPView: View {
                     Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                 }
             }
-            .segmentedSwitch()
-            .labelsHidden()
             .controlSize(.small)
+            // Wider than the page, the words pushed everything else out of it at the left.
+            .segmentsOrMenu()
+            .frame(maxWidth: .infinity)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -536,7 +537,7 @@ public struct EQAndDSPView: View {
             .frame(maxHeight: 420)
         }
         .padding(12)
-        .frame(width: 452)
+        .frame(width: 520)
         .background(palette.background)
     }
 
@@ -1063,7 +1064,7 @@ public struct EQAndDSPView: View {
             }
             .controlSize(.small)
             .buttonStyle(.bordered)
-            .tint(selectedFilter == band.id ? palette.playerAccent : nil)
+            .tint(selectedFilter == band.id ? palette.playerAccent : palette.ink)
             .accessibilityLabel("Select filter \(index + 1)")
             .accessibilityAddTraits(selectedFilter == band.id ? .isSelected : [])
             Toggle("Enable band \(index + 1)", isOn: Binding(
@@ -1072,7 +1073,7 @@ public struct EQAndDSPView: View {
                     updateParametricBand(at: index, immediatePersist: true) { $0.isEnabled = enabled }
                 }
             ))
-            .toggleStyle(.checkbox)
+            .accentCheckbox()
             .labelsHidden()
             .accessibilityLabel("Enable band \(index + 1)")
 

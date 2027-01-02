@@ -680,7 +680,7 @@ public struct ImportExportView: View {
                                 .frame(width: 130)
 
                                 Toggle("Relative paths", isOn: $exportRelativePaths)
-                                    .toggleStyle(.checkbox)
+                                    .accentCheckbox()
                                     .font(.caption)
                             }
                         }
@@ -952,7 +952,7 @@ public struct ImportExportView: View {
                         Toggle("Include playlist.m3u8", isOn: $mixtapeIncludeM3U8)
                         Toggle("Include LINER_NOTES.txt", isOn: $mixtapeIncludeLinerNotes)
                     }
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(.caption)
 
                     HStack(spacing: 8) {

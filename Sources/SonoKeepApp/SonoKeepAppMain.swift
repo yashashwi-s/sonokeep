@@ -661,12 +661,10 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     (self.state(for: keyWindow) ?? appState).togglePlayPause()
                     return true
                 case .volumeUp:
-                    if appState.isMuted { appState.isMuted = false }
-                    appState.setVolume(appState.volume + 0.05)
+                    appState.changeVolume(by: 0.05)
                     return true
                 case .volumeDown:
-                    if appState.isMuted { appState.isMuted = false }
-                    appState.setVolume(appState.volume - 0.05)
+                    appState.changeVolume(by: -0.05)
                     return true
                 case .setLoopPointA:
                     appState.setLoopPointA()
@@ -1544,14 +1542,12 @@ struct SonoKeepCommands: Commands {
             Divider()
 
             Button("Volume Up") {
-                appState.isMuted = false
-                appState.setVolume(appState.volume + 0.05)
+                appState.changeVolume(by: 0.05)
             }
             .commandShortcut(.volumeUp, appState: appState)
 
             Button("Volume Down") {
-                appState.isMuted = false
-                appState.setVolume(appState.volume - 0.05)
+                appState.changeVolume(by: -0.05)
             }
             .commandShortcut(.volumeDown, appState: appState)
 

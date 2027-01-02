@@ -57,6 +57,10 @@ public enum SKTokens {
     public static func standardAnimation(reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) -> Animation? {
         reduceMotion ? nil : .easeOut(duration: 0.15)
     }
+    /// For a panel that slides in or out at the edge of the window.
+    public static func panelAnimation(reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) -> Animation? {
+        reduceMotion ? nil : .smooth(duration: 0.28)
+    }
 
     // MARK: - Curated Accent Colors (WCAG AA >= 4.5:1 Verified, 100% Free)
 
@@ -813,6 +817,43 @@ private struct WhiteTextTint: ViewModifier {
     func body(content: Content) -> some View { content.tint(color.map(\.deepenedForWhiteText.color) ?? palette.buttonTint) }
 }
 
+// The windows are tinted in the ink of the page, so buttons, menus and sliders are quiet. Only what is switched on, and the one main
+// action of a page, wear the accent colour.
+private struct AccentTint: ViewModifier {
+    @Environment(\.skPalette) private var palette
+    func body(content: Content) -> some View { content.tint(palette.buttonTint ?? .accentColor) }
+}
+
+extension View {
+    func accentCheckbox() -> some View { toggleStyle(.checkbox).modifier(AccentTint()) }
+}
+
+/// A switch or checkbox in the style of its surroundings. Not in menus, where the system draws the check mark.
+struct AccentToggle<Label: View>: View {
+    private let isOn: Binding<Bool>
+    private let label: Label
+
+    init(isOn: Binding<Bool>, @ViewBuilder label: () -> Label) {
+        self.isOn = isOn
+        self.label = label()
+    }
+
+    var body: some View {
+        Toggle(isOn: isOn) { label }.modifier(AccentTint())
+    }
+}
+
+extension AccentToggle where Label == Text {
+    init(_ title: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.init(isOn: isOn) { Text(title) }
+    }
+
+    @_disfavoredOverload
+    init(_ title: some StringProtocol, isOn: Binding<Bool>) {
+        self.init(isOn: isOn) { Text(title) }
+    }
+}
+
 /// The system draws white text on these two, so they need a deep enough colour. The window's own tint is a text
 /// colour, light in dark looks, where white on it can't be read. Pages with their own ink pass that in.
 extension View {
@@ -1279,7 +1320,7 @@ public struct SKThemedPresentationModifier: ViewModifier {
             .environment(\.skArtworkContext, SonoKeepArtworkContext(cache: appState.artworkCache, database: appState.database))
             .environment(\.skArtworkRevision, appState.artworkCacheRevision)
             .fontDesign(palette.fontDesign)
-            .tint(palette.accentText)
+            .tint(palette.ink)
             .preferredColorScheme(palette.preferredColorScheme)
             .onAppear {
                 if syncAppAppearance {

@@ -74,10 +74,6 @@ public struct OnboardingSheetView: View {
 
     public init() {}
 
-    /// The Listening Room's own terracotta, for the whole window: one colour on the first screen people see.
-    @Environment(\.colorScheme) private var scheme
-    private var warm: StudioSRGB { WaveKReferencePalette.resolved(isDark: scheme == .dark).terracottaLow }
-
     private var hairline: CGFloat {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
     }
@@ -99,90 +95,78 @@ public struct OnboardingSheetView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: SKTokens.space24) {
+                VStack(alignment: .leading, spacing: 28) {
                     headerSection
-                    HStack(alignment: .top, spacing: 28) {
-                        importChoices
-                        listeningRoom.frame(width: 340)
-                    }
+                    choicesList
                 }
-                .padding(SKTokens.space24)
+                .padding(.horizontal, 36)
+                .padding(.top, 36)
+                .padding(.bottom, SKTokens.space24)
             }
+            .scrollBounceBehavior(.basedOnSize)
 
             Divider()
             footerBar
         }
-        .frame(width: 860, height: 660)
-        .tint(warm.color)
+        .frame(width: 580, height: 560)
         .background(palette.background)
-    }
-
-    private var listeningRoom: some View {
-        ListeningFlightView(model: appState.listeningFlight, add: nil, kept: completeOnboarding)
-            .disabled(isImportBusy || appState.databaseOpenError != nil)
-    }
-
-    private var importChoices: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(OnboardingSetupCopy.title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(palette.ink)
-            choicesList
-            readOnlyFooterNotice
-        }.disabled(appState.listeningFlight.phase == .keeping)
     }
 
     // MARK: - Header
 
     private var headerSection: some View {
-        HStack(spacing: SKTokens.space12) {
+        VStack(spacing: 6) {
             if let appIcon = NSApp?.applicationIconImage {
                 Image(nsImage: appIcon)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 84, height: 84)
+                    .padding(.bottom, 6)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(OnboardingSetupCopy.welcome)
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(palette.ink)
-                Text(OnboardingSetupCopy.promise)
-                    .font(SKTokens.bodyFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
+            Text(OnboardingSetupCopy.welcome)
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(OnboardingSetupCopy.promise)
+                .font(.system(size: textSize.bodyFontSize + 1))
+                .foregroundStyle(palette.secondaryInk)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Three Choices
 
+    /// The folder first: it is what most people come with, and the main button of the page.
     private var choicesList: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(OnboardingSetupCopy.title)
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
+                .padding(.bottom, 8)
+            Divider()
+            folderRow
+            Divider()
             appleMusicRow
             Divider()
             anotherPlayerRow
             Divider()
-            folderRow
+            readOnlyFooterNotice
+                .padding(.top, 12)
         }
-        .background(palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
-                .stroke(palette.hairline, lineWidth: hairline)
-        )
     }
 
     private var appleMusicRow: some View {
         VStack(alignment: .leading, spacing: SKTokens.space8) {
             HStack(alignment: .top, spacing: SKTokens.space12) {
                 Image(systemName: OnboardingSetupChoice.appleMusic.systemImage)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(palette.secondaryInk)
-                    .frame(width: 22, height: 22)
+                    .font(.system(size: 18))
+                    .foregroundStyle(palette.ink)
+                    .frame(width: 26, height: 22)
                     .padding(.top, 1)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -195,7 +179,7 @@ public struct OnboardingSheetView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(OnboardingSetupCopy.appleMusicNotice)
                         .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.tertiaryInk)
+                        .foregroundStyle(palette.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -217,7 +201,7 @@ public struct OnboardingSheetView: View {
             }
 
             SheetWorkRow(item: $appleMusicWork)
-                .padding(.leading, 34)
+                .padding(.leading, 38)
 
             if let pending = pendingAppleMusicResult {
                 appleMusicPreviewPanel(pending)
@@ -227,7 +211,7 @@ public struct OnboardingSheetView: View {
                 Text(summary)
                     .font(SKTokens.captionFont(textSize).monospacedDigit())
                     .foregroundStyle(palette.ink)
-                    .padding(.leading, 34)
+                    .padding(.leading, 38)
             }
 
             if let err = appleMusicError {
@@ -243,10 +227,10 @@ public struct OnboardingSheetView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
-                .padding(.leading, 34)
+                .padding(.leading, 38)
             }
         }
-        .padding(SKTokens.space16)
+        .padding(.vertical, 14)
     }
 
     private func appleMusicPreviewPanel(_ preview: AppleMusicDirectImportResult) -> some View {
@@ -275,7 +259,7 @@ public struct OnboardingSheetView: View {
                     Button(buttonTitle) {
                         Task { await commitAppleMusicImport(preview) }
                     }
-                    .prominentButton(warm)
+                    .prominentButton()
                     .controlSize(.small)
                     .disabled(isApplyingAppleMusicImport)
                 }
@@ -288,16 +272,16 @@ public struct OnboardingSheetView: View {
                 .disabled(isApplyingAppleMusicImport)
             }
         }
-        .padding(.leading, 34)
+        .padding(.leading, 38)
         .padding(.top, 2)
     }
 
     private var anotherPlayerRow: some View {
         HStack(alignment: .center, spacing: SKTokens.space12) {
             Image(systemName: OnboardingSetupChoice.anotherPlayer.systemImage)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(palette.secondaryInk)
-                .frame(width: 22, height: 22)
+                .font(.system(size: 18))
+                .foregroundStyle(palette.ink)
+                .frame(width: 26, height: 22)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(OnboardingSetupChoice.anotherPlayer.title)
@@ -318,15 +302,15 @@ public struct OnboardingSheetView: View {
             .controlSize(.regular)
             .disabled(isCheckingAppleMusic || isApplyingAppleMusicImport || isAddingFolders || isLoadingDemo)
         }
-        .padding(SKTokens.space16)
+        .padding(.vertical, 14)
     }
 
     private var folderRow: some View {
         HStack(alignment: .center, spacing: SKTokens.space12) {
             Image(systemName: OnboardingSetupChoice.folder.systemImage)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(palette.secondaryInk)
-                .frame(width: 22, height: 22)
+                .font(.system(size: 18))
+                .foregroundStyle(palette.ink)
+                .frame(width: 26, height: 22)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(OnboardingSetupChoice.folder.title)
@@ -347,13 +331,13 @@ public struct OnboardingSheetView: View {
                 Button("Choose Folder…") {
                     pickMusicFolderAndScan()
                 }
-                .prominentButton(warm)
+                .prominentButton()
                 .controlSize(.regular)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isCheckingAppleMusic || isApplyingAppleMusicImport || isLoadingDemo)
             }
         }
-        .padding(SKTokens.space16)
+        .padding(.vertical, 14)
     }
 
     // MARK: - Quiet Read-Only Reassurance Line
@@ -370,7 +354,6 @@ public struct OnboardingSheetView: View {
     private var footerBar: some View {
         HStack(spacing: SKTokens.space12) {
             Button {
-                appState.listeningFlight.pause()
                 loadDemoAndFinish()
             } label: {
                 HStack(spacing: 6) {
@@ -383,7 +366,7 @@ public struct OnboardingSheetView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.regular)
-            .disabled(isLoadingDemo || isAddingFolders || isApplyingAppleMusicImport || appState.listeningFlight.phase == .keeping)
+            .disabled(isLoadingDemo || isAddingFolders || isApplyingAppleMusicImport)
 
             Spacer()
 
@@ -393,8 +376,8 @@ public struct OnboardingSheetView: View {
             .keyboardShortcut(.cancelAction)
             .disabled(isImportBusy)
         }
-        .padding(.horizontal, SKTokens.space24)
-        .frame(height: 48)
+        .padding(.horizontal, 20)
+        .frame(height: 52)
         .background(palette.background)
     }
 

@@ -1032,7 +1032,6 @@ public struct StudioTypographicSleeveFallback: View {
     public let matteColor: Color?
 
     @Environment(\.skPalette) private var palette
-    @Environment(\.displayScale) private var displayScale
 
     public init(
         title: String,
@@ -1076,25 +1075,35 @@ public struct StudioTypographicSleeveFallback: View {
     }
 
     public var body: some View {
-        let monogram = Self.initials(title: title, subtitle: subtitle)
-        let bg = matteColor ?? palette.resolved?.surfaces.surface.color ?? palette.surface
-        let px = SKTokens.hairlineWidth(displayScale: displayScale)
-        ZStack {
-            bg
-            VStack(spacing: max(4, size * 0.06)) {
-                Text(monogram)
-                    .font(palette.headingFont(size: max(12, size * 0.28)))
-                    .tracking(size >= 80 ? 1.2 : 0.4)
+        ZStack(alignment: .topLeading) {
+            matteColor ?? palette.background
+            palette.ink.opacity(0.08)
+            if size >= 88 {
+                // Set like a plain sleeve: what it is at the top, who plays at the bottom.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title)
+                        .font(palette.headingFont(size: max(11, size * 0.095)))
+                        .foregroundStyle(palette.ink.opacity(0.86))
+                        .lineLimit(4)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: max(9, size * 0.066)))
+                            .foregroundStyle(palette.secondaryInk)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(size * 0.085)
+            } else {
+                Text(Self.initials(title: title, subtitle: subtitle))
+                    .font(palette.headingFont(size: max(10, size * 0.3)))
                     .foregroundStyle(palette.ink.opacity(0.68))
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-                if size >= 72 {
-                    Rectangle()
-                        .fill(palette.hairline)
-                        .frame(width: max(18, size * 0.22), height: px)
-                }
+                    .padding(.horizontal, max(3, size * 0.10))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, max(4, size * 0.10))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityHidden(true)

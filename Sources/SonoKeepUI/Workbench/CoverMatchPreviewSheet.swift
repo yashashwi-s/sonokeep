@@ -370,7 +370,7 @@ public struct CoverMatchPreviewSheet: View {
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle("Embed cover into audio files", isOn: $model.embedIntoFilesWhenAllowed)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .controlSize(.small)
                         .font(.caption)
                     Text(model.embedIntoFilesWhenAllowed

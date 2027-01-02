@@ -950,7 +950,12 @@ extension AppState {
             showToast(AppVolumeFormatter.dsdVolumeLockedLabel)
             return
         }
-        volume = min(1.0, max(0.0, value))
+        let wanted = min(1.0, max(0.0, value))
+        if usesMacVolume {
+            (primaryState ?? self).playbackEngine.setSystemOutputVolume(wanted)
+        } else {
+            volume = wanted
+        }
     }
 
     // MARK: - Shared Command Dispatcher (Toolbar Quick Commands, Command Palette & Shortcuts)
@@ -969,9 +974,7 @@ extension AppState {
             let all = RepeatMode.allCases
             repeatMode = all[((all.firstIndex(of: repeatMode) ?? 0) + 1) % all.count]
         case .volumeUp, .volumeDown:
-            // As in the menu: turning the volume while muted means to hear it.
-            isMuted = false
-            setVolume(volume + (command == .volumeUp ? 0.05 : -0.05))
+            changeVolume(by: command == .volumeUp ? 0.05 : -0.05)
         case .toggleMute: toggleMute()
         case .seekForward5: seekRelative(by: 5)
         case .seekBackward5: seekRelative(by: -5)

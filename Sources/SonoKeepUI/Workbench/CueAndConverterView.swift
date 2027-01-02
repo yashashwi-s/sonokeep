@@ -482,7 +482,7 @@ public struct CueAndConverterView: View {
                         .frame(width: 210, alignment: .leading)
 
                         Toggle("Embed cover art", isOn: $splitPreserveArtwork)
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                             .font(.caption)
                     }
 
@@ -708,7 +708,7 @@ public struct CueAndConverterView: View {
                                 Toggle("Preserve tags", isOn: $preserveTags)
                                 Toggle("Preserve artwork", isOn: $preserveArtwork)
                             }
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                             .font(.caption)
                         }
 

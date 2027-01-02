@@ -816,7 +816,7 @@ public struct ImportWizardSheet: View {
             // Separate toggle: Tags edited in SonoKeep take priority
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 Toggle("Tags edited in SonoKeep take priority", isOn: $state.sonoKeepTagsTakePriority)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(SKTokens.bodyFont(textSize))
                     .onChange(of: state.sonoKeepTagsTakePriority) { _, _ in
                         Task { await executeDryRun() }

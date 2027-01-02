@@ -62,16 +62,7 @@ public struct MainWindowView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var toolbarName = ToolbarName()
     @State private var width: CGFloat = 0
-    @State private var editorWidth: CGFloat = 312
-    @State private var lockedStudioDocked: Bool? = nil
     @State private var isSyncingColumnVisibility: Bool = false
-    @GestureState private var resizing: CGFloat = 0
-    private var canDock: Bool {
-        width >= (appState.studioWorkspace.rightPanelSlots.isEmpty ? 1060 : 1350) + max(0, editorWidth - 312)
-    }
-    private var isStudioDocked: Bool {
-        lockedStudioDocked ?? canDock
-    }
     private var bottomDockHeight: CGFloat {
         let transportAtBottom: CGFloat = appState.studioWorkspace.transportPlacement == .bottom
             ? appState.studioWorkspace.transportHeight.nominalPoints
@@ -83,20 +74,6 @@ public struct MainWindowView: View {
     private var resolvedPalette: SKTokens.Palette {
         SKTokens.palette(appearance: appState.studioAppearance, dark: scheme == .dark,
                          seed: appState.activeArtworkSeed, increaseContrast: colorSchemeContrast == .increased)
-    }
-
-    @ViewBuilder private var studioDock: some View {
-        if appState.studioPresented && isStudioDocked {
-            HStack(spacing: 0) {
-                Rectangle().fill(resolvedPalette.hairline).frame(width: 4)
-                    .gesture(DragGesture(coordinateSpace: .global)
-                        .updating($resizing) { value, delta, _ in delta = -value.translation.width }
-                        .onEnded { editorWidth = min(380, max(288, editorWidth - $0.translation.width)) })
-                    .help("Drag to resize Studio")
-                CustomisationStudioView(initialScrollAnchor: appState.studioInitialScrollAnchor)
-                    .frame(width: min(380, max(288, editorWidth + resizing)))
-            }
-        }
     }
 
     private var rightPanelPresentedBinding: Binding<Bool> {
@@ -376,7 +353,7 @@ public struct MainWindowView: View {
                     .zIndex(1)
 
                 VStack(spacing: 0) {
-                    HStack(spacing: 0) {
+                    Group {
                         navigationWorkspace
                             .disabled(appState.showsMusicWorkspace)
                             .accessibilityHidden(appState.showsMusicWorkspace)
@@ -386,8 +363,13 @@ public struct MainWindowView: View {
                                     MusicWorkspaceView(workspace: appState.musicWorkspace)
                                 }
                             }
-                        studioDock
                     }
+                    .modifier(StudioBesideThePage(
+                        isPresented: $appState.studioPresented, width: width,
+                        hasRightPanel: !appState.studioWorkspace.rightPanelSlots.isEmpty,
+                        hairline: palette.hairline, background: palette.background,
+                        scrollAnchor: appState.studioInitialScrollAnchor
+                    ))
                     if appState.studioDraft != nil { StudioPassPreviewBar() }
                 }
             }
@@ -397,29 +379,8 @@ public struct MainWindowView: View {
             }
         }
         .background(GeometryReader { geo in
-            Color.clear.onChange(of: geo.size.width, initial: true) { _, value in
-                width = value
-                if appState.studioPresented && lockedStudioDocked == nil && value > 0 {
-                    lockedStudioDocked = canDock
-                }
-            }
+            Color.clear.onChange(of: geo.size.width, initial: true) { _, value in width = value }
         })
-        .onChange(of: appState.studioPresented, initial: true) { _, presented in
-            if presented {
-                lockedStudioDocked = width > 0 ? canDock : nil
-            } else {
-                lockedStudioDocked = nil
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            Color.clear.frame(width: 1, height: 1)
-                .popover(isPresented: Binding(get: { appState.studioPresented && !isStudioDocked && width > 0 },
-                                               set: { if !isStudioDocked { appState.studioPresented = $0 } })) {
-                    CustomisationStudioView(initialScrollAnchor: appState.studioInitialScrollAnchor)
-                        .frame(width: 312, height: 480)
-                        .skThemedPresentation(appState: appState)
-                }
-        }
         .overlay {
             // Keyboard-first Command Palette overlay (⌘K)
             Group {
@@ -546,7 +507,7 @@ public struct MainWindowView: View {
                 appState.editDetails { $0.sidebar = isSidebarVisible }
             }
         }
-        .tint(palette.accentText)
+        .tint(palette.ink)
     }
 
     private var searchableLibrary: some View {
@@ -2057,7 +2018,7 @@ private struct NewPlaylistPromptSheet: View {
                 .focused($isFieldFocused)
                 .onSubmit { submit() }
             if selectedCount > 0 {
-                Toggle(
+                AccentToggle(
                     "Include \(countText(selectedCount, "selected track"))",
                     isOn: $includeSelectedTracks
                 )
@@ -2168,7 +2129,7 @@ private struct AddSourceSheet: View {
             }
             TextField("Exclude Globs (comma-separated)", text: $excludePattern)
                 .textFieldStyle(.roundedBorder)
-            Toggle("Inbox / Staging Folder", isOn: $isInbox)
+            AccentToggle("Inbox / Staging Folder", isOn: $isInbox)
             HStack {
                 Spacer()
                 Button("Cancel") { appState.activeSheet = nil }

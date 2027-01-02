@@ -206,7 +206,7 @@ public struct PressingForensicsView: View {
 
             HStack(spacing: 12) {
                 Toggle("Auto-align sample offset", isOn: $alignSampleOffset)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(SKTokens.captionFont(textSize))
 
                 Spacer()

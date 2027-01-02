@@ -385,7 +385,7 @@ public struct FolderTreeView: View {
     private func folderButtons(folderURL: URL, isOffline: Bool) -> some View {
         HStack(spacing: 8) {
             Toggle("Subfolders", isOn: $includeSubfolders)
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .controlSize(.small)
                 .font(SKTokens.captionFont(textSize))
 

@@ -81,7 +81,9 @@ final class SeekAccuracyTests: XCTestCase {
                 ("a.flac", ["-c:a", "flac"], 0), ("alac.m4a", ["-c:a", "alac"], 0), ("a.aiff", ["-c:a", "pcm_s16be"], 0),
                 ("a.wv", ["-c:a", "wavpack"], 0), ("cbr.mp3", ["-c:a", "libmp3lame", "-b:a", "192k"], 0.0005),
                 ("low.mp3", ["-c:a", "libmp3lame", "-b:a", "96k"], 0.0005), ("vbr.mp3", ["-c:a", "libmp3lame", "-q:a", "2"], 0.0005),
-                ("aac.m4a", ["-c:a", "aac", "-b:a", "192k"], 0.0005), ("raw.aac", ["-c:a", "aac", "-b:a", "192k"], 0.0005),
+                // Without -aac_pns 0 this encoder leaves out noisy bands, and every decoder puts in noise of its own, another one each time.
+                ("aac.m4a", ["-c:a", "aac", "-aac_pns", "0", "-b:a", "192k"], 0.0005),
+                ("raw.aac", ["-c:a", "aac", "-aac_pns", "0", "-b:a", "192k"], 0.0005),
                 ("a.ogg", ["-c:a", "vorbis", "-strict", "-2"], 0.0005), ("a.opus", ["-c:a", "libopus", "-b:a", "128k"], 0.0005)
             ] as [(String, [String], Float)] {
                 let process = Process()

@@ -387,7 +387,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
             isPlaying: isRadio || appState.playbackStatus == .playing,
             elapsedSeconds: isRadio ? 0 : appState.playbackProgress.currentTimeSeconds,
             durationSeconds: isRadio ? 0 : appState.playbackProgress.durationSeconds,
-            volume: appState.volume,
+            volume: appState.shownVolume,
             isMuted: appState.isMuted,
             shuffleEnabled: appState.shuffleMode != .off,
             repeatMode: appState.repeatMode.rawValue,

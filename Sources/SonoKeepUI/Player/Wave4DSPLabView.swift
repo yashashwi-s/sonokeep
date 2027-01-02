@@ -618,7 +618,7 @@ public struct Wave4DSPLabView: View {
                 .disabled(convControlsDisabled)
 
                 HStack {
-                    Toggle("Auto-normalize IR", isOn: Binding(
+                    AccentToggle("Auto-normalize IR", isOn: Binding(
                         get: { conv.autoNormalizeGain },
                         set: { v in
                             var updated = conv
@@ -800,7 +800,7 @@ public struct Wave4DSPLabView: View {
             }
 
             HStack(spacing: 14) {
-                Toggle("Mono Downmix", isOn: Binding(
+                AccentToggle("Mono Downmix", isOn: Binding(
                     get: { m.monoDownmix },
                     set: { v in
                         var updated = m
@@ -809,7 +809,7 @@ public struct Wave4DSPLabView: View {
                         appState.updateStereoMatrixSettings(updated)
                     }
                 ))
-                Toggle("Swap L/R", isOn: Binding(
+                AccentToggle("Swap L/R", isOn: Binding(
                     get: { m.swapChannels },
                     set: { v in
                         var updated = m
@@ -823,7 +823,7 @@ public struct Wave4DSPLabView: View {
             .disabled(matrixDisabled)
 
             HStack(spacing: 14) {
-                Toggle("Invert L", isOn: Binding(
+                AccentToggle("Invert L", isOn: Binding(
                     get: { m.invertPolarityLeft },
                     set: { v in
                         var updated = m
@@ -832,7 +832,7 @@ public struct Wave4DSPLabView: View {
                         appState.updateStereoMatrixSettings(updated)
                     }
                 ))
-                Toggle("Invert R", isOn: Binding(
+                AccentToggle("Invert R", isOn: Binding(
                     get: { m.invertPolarityRight },
                     set: { v in
                         var updated = m
@@ -863,7 +863,7 @@ public struct Wave4DSPLabView: View {
         let silenceThresholdDb = draftSilenceThresholdDb ?? t.silenceThresholdDb
 
         let sweetFadeColumn = VStack(alignment: .leading, spacing: 8) {
-            Toggle("Sweet Fades", isOn: Binding(
+            AccentToggle("Sweet Fades", isOn: Binding(
                 get: { t.sweetFadesEnabled },
                 set: { v in
                     var updated = t
@@ -871,7 +871,7 @@ public struct Wave4DSPLabView: View {
                     appState.updateTransitionIntelligence(updated)
                 }
             ))
-            Toggle("Keep albums gapless", isOn: Binding(
+            AccentToggle("Keep albums gapless", isOn: Binding(
                 get: { t.preserveGaplessAlbums },
                 set: { v in
                     var updated = t
@@ -918,7 +918,7 @@ public struct Wave4DSPLabView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
 
         let silenceColumn = VStack(alignment: .leading, spacing: 8) {
-            Toggle("Silence Trimmer", isOn: Binding(
+            AccentToggle("Silence Trimmer", isOn: Binding(
                 get: { t.skipSilenceEnabled },
                 set: { v in
                     var updated = t

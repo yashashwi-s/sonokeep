@@ -2926,6 +2926,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
     /// Set while macOS itself mutes the output that is played to, or has its volume at zero.
     @Published public private(set) var systemOutputSilence: SystemOutputSilence?
+    public let systemOutputVolume = SystemOutputVolume()
     @Published public private(set) var isExclusiveModeActive: Bool = false
     @Published public private(set) var isDoPActive: Bool = false
     @Published public private(set) var isDirectHALOutputActive: Bool = false
@@ -3670,10 +3671,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func watchSystemOutputLevel() {
         #if os(macOS)
         let deviceID = activeOutputDevice?.deviceID
-        systemOutputLevelMonitor.watch(deviceID) { [weak self] silence in
+        systemOutputLevelMonitor.watch(deviceID) { [weak self] silence, level in
             Task { @MainActor [weak self] in
-                guard let self, self.activeOutputDevice?.deviceID == deviceID, self.systemOutputSilence != silence else { return }
-                self.systemOutputSilence = silence
+                guard let self, self.setsSystemVolume, self.activeOutputDevice?.deviceID == deviceID else { return }
+                if self.systemOutputVolume.level != level { self.systemOutputVolume.level = level }
+                if self.systemOutputSilence != silence { self.systemOutputSilence = silence }
             }
         }
         #endif
@@ -3684,6 +3686,31 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         #if os(macOS)
         guard let deviceID = activeOutputDevice?.deviceID else { return }
         systemOutputLevelMonitor.makeAudible(deviceID)
+        #endif
+    }
+
+    /// Off in tests, which must not turn the volume of the Mac they run on.
+    var setsSystemVolume = true
+
+    /// Sets the volume of the Mac for the current output. The slider follows at once, and not only when macOS has answered.
+    public func setSystemOutputVolume(_ level: Float) {
+        #if os(macOS)
+        guard systemOutputVolume.level != nil else { return }
+        let level = min(1, max(0, level))
+        systemOutputVolume.level = level
+        guard setsSystemVolume, let deviceID = activeOutputDevice?.deviceID else { return }
+        systemOutputLevelMonitor.setLevel(level, of: deviceID)
+        #endif
+    }
+
+    /// Lets the Mac's volume do what the app's own one did, equally loud: first the Mac is turned down, then the app up.
+    public func handVolumeToSystem() async {
+        #if os(macOS)
+        guard setsSystemVolume, let deviceID = activeOutputDevice?.deviceID else { return }
+        let gain = Self.perceptualVolumeToLinear(volume)
+        await withCheckedContinuation { done in
+            systemOutputLevelMonitor.lower(deviceID, byGain: gain) { done.resume() }
+        }
         #endif
     }
     private var needsOutputRebuildOnResume: Bool = false

@@ -132,10 +132,10 @@ struct MasteringEQDeck: View {
                 Text(active && !isComparing ? "Combined response" : "EQ bypassed")
                     .foregroundStyle(ref.secondaryInk.color)
                 Spacer()
-                Toggle("Compare A/B", isOn: Binding(get: { isComparing }, set: { state.setEQComparing($0) })).toggleStyle(.checkbox)
+                Toggle("Compare A/B", isOn: Binding(get: { isComparing }, set: { state.setEQComparing($0) })).accentCheckbox()
                     .disabled(protected || !(isComparing || eq.isEffectivelyActive))
                     .help("Turns equalizer and headphone correction off, at about the same loudness")
-                Toggle("Phase", isOn: $phase).toggleStyle(.checkbox)
+                Toggle("Phase", isOn: $phase).accentCheckbox()
                 Button {
                     expanded.toggle()
                 } label: {

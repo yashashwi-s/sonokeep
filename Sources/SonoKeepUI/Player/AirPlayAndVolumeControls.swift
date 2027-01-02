@@ -109,6 +109,7 @@ public struct AppVolumeControlView: View {
     @Binding public var isMuted: Bool
     public let isVolumeLocked: Bool
     public let isExclusivePCM: Bool
+    public let isMacVolume: Bool
     public let showReadout: Bool
     public let sliderWidth: CGFloat
     /// Set while macOS keeps the output silent whatever this slider says.
@@ -129,6 +130,7 @@ public struct AppVolumeControlView: View {
         isMuted: Binding<Bool>,
         isVolumeLocked: Bool = false,
         isExclusivePCM: Bool = false,
+        isMacVolume: Bool = false,
         showReadout: Bool = true,
         sliderWidth: CGFloat = 88,
         systemSilence: SystemOutputSilence? = nil,
@@ -141,6 +143,7 @@ public struct AppVolumeControlView: View {
         self._isMuted = isMuted
         self.isVolumeLocked = isVolumeLocked
         self.isExclusivePCM = isExclusivePCM
+        self.isMacVolume = isMacVolume
         self.showReadout = showReadout
         self.sliderWidth = sliderWidth
         self.onPreview = onPreview
@@ -178,6 +181,9 @@ public struct AppVolumeControlView: View {
     private var sliderHelp: String {
         if isVolumeLocked {
             return String(localized: "DSD plays untouched, so the app cannot change its level. Use the volume on your DAC or amplifier. Mute still works.")
+        }
+        if isMacVolume {
+            return String(localized: "Mac volume (⌘↑ / ⌘↓): \(AppVolumeFormatter.percentage(for: shownVolume, isMuted: isMuted))%")
         }
         let readout = AppVolumeFormatter.formattedReadout(for: shownVolume, isMuted: isMuted)
         let base = String(localized: "In-app volume (⌘↑ / ⌘↓): \(readout)")
@@ -250,7 +256,7 @@ public struct AppVolumeControlView: View {
                 commitDraft()
             }
             .controlSize(.small)
-            .tint(palette.accent)
+            .tint(palette.secondaryInk)
             .frame(width: sliderWidth)
             .disabled(isVolumeLocked)
             .help(sliderHelp)
@@ -273,7 +279,7 @@ public struct AppVolumeControlView: View {
 
             if showReadout {
                 Text(
-                    systemSilence.map(SystemOutputSilenceText.readout) ?? AppVolumeFormatter.formattedReadout(
+                    systemSilence.map(SystemOutputSilenceText.readout) ?? (isMacVolume && !isMuted ? "\(AppVolumeFormatter.percentage(for: shownVolume, isMuted: false))%" : nil) ?? AppVolumeFormatter.formattedReadout(
                         for: shownVolume,
                         isMuted: isMuted,
                         isVolumeLocked: isVolumeLocked
@@ -324,18 +330,50 @@ public struct TransportAppVolumeControlView: View {
     }
 
     public var body: some View {
-        let engine = appState.playbackEngine
-        AppVolumeControlView(
-            volume: $appState.volume,
-            isMuted: $appState.isMuted,
-            isVolumeLocked: appState.isVolumeLocked,
-            isExclusivePCM: appState.fullVolumeMakesBitPerfect,
-            showReadout: showReadout,
-            sliderWidth: sliderWidth,
-            systemSilence: appState.systemOutputSilence,
-            onUnmuteSystem: { appState.unmuteSystemOutput() },
-            onPreview: { engine.previewVolume($0) }
-        )
+        Control(system: appState.playbackEngine.systemOutputVolume, showReadout: showReadout, sliderWidth: sliderWidth)
+    }
+
+    /// Follows the volume keys of the keyboard while the slider stands for the Mac's volume.
+    private struct Control: View {
+        @EnvironmentObject private var appState: AppState
+        @ObservedObject var system: SystemOutputVolume
+        let showReadout: Bool
+        let sliderWidth: CGFloat
+
+        var body: some View {
+            let engine = appState.playbackEngine
+            let isMacVolume = appState.usesMacVolume
+            AppVolumeControlView(
+                volume: isMacVolume
+                    ? Binding(get: { system.level ?? 1 }, set: { appState.setVolume($0) })
+                    : $appState.volume,
+                isMuted: $appState.isMuted,
+                isVolumeLocked: appState.isVolumeLocked,
+                isExclusivePCM: !isMacVolume && appState.fullVolumeMakesBitPerfect,
+                isMacVolume: isMacVolume,
+                showReadout: showReadout,
+                sliderWidth: sliderWidth,
+                systemSilence: appState.systemOutputSilence,
+                onUnmuteSystem: { appState.unmuteSystemOutput() },
+                onPreview: { isMacVolume ? engine.setSystemOutputVolume($0) : engine.previewVolume($0) }
+            )
+            .contextMenu { VolumeOwnerPicker().pickerStyle(.inline) }
+        }
+    }
+}
+
+/// Whose volume the slider changes.
+struct VolumeOwnerPicker: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        Picker("Volume slider changes", selection: Binding(
+            get: { appState.wantsMacVolume },
+            set: { appState.setWantsMacVolume($0) }
+        )) {
+            Text("SonoKeep only").tag(false)
+            Text("The Mac’s volume").tag(true)
+        }
     }
 }
 
@@ -516,6 +554,20 @@ public struct AudioOutputPopoverView: View {
             if let active = appState.activeOutputDevice, active.transportType != .airPlay {
                 activeDeviceBitPerfectStrip(for: active)
             }
+
+            VStack(alignment: .leading, spacing: 3) {
+                VolumeOwnerPicker()
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .font(SKTokens.captionFont(textSize))
+                if appState.wantsMacVolume, !appState.usesMacVolume {
+                    Text("This output has no volume the Mac can set, so the slider changes SonoKeep only.")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.top, SKTokens.space4)
 
             if !disconnectedSavedDeviceUIDs.isEmpty {
                 VStack(alignment: .leading, spacing: SKTokens.space4) {
@@ -741,7 +793,7 @@ public struct AudioOutputPopoverView: View {
                         appState.updatePerDeviceSettings(updated)
                     }
                 ))
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.ink)
                 .help(AudioOutputWording.bitPerfect(device: device, settings: current))
@@ -756,7 +808,7 @@ public struct AudioOutputPopoverView: View {
                             appState.updatePerDeviceSettings(updated)
                         }
                     ))
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.ink)
                     .help("Other apps cannot use this device while SonoKeep is playing.")

@@ -917,7 +917,7 @@ public struct DevicesSyncHubView: View {
         syncSectionCard(title: String(localized: "Contents")) {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 Toggle("Sync entire library (\(countText(appState.allTracks.count, "track")))", isOn: $portableSyncEntireLibrary)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.ink)
 
@@ -930,7 +930,7 @@ public struct DevicesSyncHubView: View {
                         VStack(alignment: .leading, spacing: SKTokens.space4) {
                             ForEach(appState.manualPlaylists) { pl in
                                 let isSelected = selectedPortablePlaylistIDs.contains(pl.id)
-                                Toggle(isOn: Binding(
+                                AccentToggle(isOn: Binding(
                                     get: { isSelected },
                                     set: { checked in
                                         if checked { selectedPortablePlaylistIDs.insert(pl.id) }
@@ -948,7 +948,7 @@ public struct DevicesSyncHubView: View {
                                             .monospacedDigit()
                                     }
                                 }
-                                .toggleStyle(.checkbox)
+                                .accentCheckbox()
                             }
                         }
                     }
@@ -1072,17 +1072,17 @@ public struct DevicesSyncHubView: View {
                 hairlineDivider
 
                 Toggle("FAT32-safe filenames (strip reserved characters, cap path length)", isOn: $portableFAT32Safe)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.ink)
 
                 Toggle("Write album cover.jpg for Rockbox and portable players", isOn: $portableWriteCoverJPG)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.ink)
 
                 Toggle("Remove files previously synced by SonoKeep when unselected (never touches other drive files)", isOn: $portablePruneRemoved)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.ink)
             }
@@ -2261,7 +2261,7 @@ private struct YourIPhoneSyncPageView: View {
                             }
                         )
                     )
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.ink)
 
@@ -2318,7 +2318,7 @@ private struct YourIPhoneSyncPageView: View {
                                 }
                             )
                         )
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .font(SKTokens.bodyFont(textSize))
                         .foregroundStyle(palette.ink)
 
@@ -2449,7 +2449,7 @@ private struct YourIPhoneSyncPageView: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(filtered) { album in
                             let selected = scope.albumKeys.contains(album.id)
-                            Toggle(isOn: Binding(
+                            AccentToggle(isOn: Binding(
                                 get: { selected },
                                 set: { checked in
                                     var next = scope
@@ -2474,7 +2474,7 @@ private struct YourIPhoneSyncPageView: View {
                                         .monospacedDigit()
                                 }
                             }
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                         }
                     }
                     .padding(.vertical, 4)
@@ -2520,7 +2520,7 @@ private struct YourIPhoneSyncPageView: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(filtered) { row in
                             let selected = scope.artistNames.contains(row.name)
-                            Toggle(isOn: Binding(
+                            AccentToggle(isOn: Binding(
                                 get: { selected },
                                 set: { checked in
                                     var next = scope
@@ -2541,7 +2541,7 @@ private struct YourIPhoneSyncPageView: View {
                                         .monospacedDigit()
                                 }
                             }
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                         }
                     }
                     .padding(.vertical, 4)
@@ -2565,7 +2565,7 @@ private struct YourIPhoneSyncPageView: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(appState.manualPlaylists) { playlist in
                             let selected = scope.manualPlaylistIDs.contains(playlist.id)
-                            Toggle(isOn: Binding(
+                            AccentToggle(isOn: Binding(
                                 get: { selected },
                                 set: { checked in
                                     var next = scope
@@ -2586,7 +2586,7 @@ private struct YourIPhoneSyncPageView: View {
                                         .monospacedDigit()
                                 }
                             }
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                         }
                     }
                     .padding(.vertical, 4)
@@ -2610,7 +2610,7 @@ private struct YourIPhoneSyncPageView: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(appState.smartPlaylists) { sp in
                             let selected = scope.smartPlaylistIDs.contains(sp.id)
-                            Toggle(isOn: Binding(
+                            AccentToggle(isOn: Binding(
                                 get: { selected },
                                 set: { checked in
                                     var next = scope
@@ -2630,7 +2630,7 @@ private struct YourIPhoneSyncPageView: View {
                                     Spacer()
                                 }
                             }
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                         }
                     }
                     .padding(.vertical, 4)
@@ -2657,7 +2657,7 @@ private struct YourIPhoneSyncPageView: View {
                         }
                     )
                 )
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(SKTokens.bodyFont(textSize))
                 .foregroundStyle(palette.ink)
 
@@ -2696,7 +2696,7 @@ private struct YourIPhoneSyncPageView: View {
                         }
                     )
                 )
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(SKTokens.bodyFont(textSize))
                 .foregroundStyle(palette.ink)
 
@@ -2956,7 +2956,7 @@ private struct YourIPhoneSyncPageView: View {
                                         let canonicalKey = album.tracks.first.map { TravelVaultPlanner.canonicalAlbumKey(for: $0) }
                                             ?? "\(AlbumGrouper.normalizeGroupingToken(album.albumArtist))|\(AlbumGrouper.normalizeGroupingToken(album.title))"
                                         let isPinned = policy.pinnedAlbumKeys.contains(canonicalKey)
-                                        Toggle(isOn: Binding(
+                                        AccentToggle(isOn: Binding(
                                             get: { isPinned },
                                             set: { checked in
                                                 var next = policy
@@ -2984,7 +2984,7 @@ private struct YourIPhoneSyncPageView: View {
                                                     .monospacedDigit()
                                             }
                                         }
-                                        .toggleStyle(.checkbox)
+                                        .accentCheckbox()
                                     }
                                 }
                                 .padding(.vertical, 2)

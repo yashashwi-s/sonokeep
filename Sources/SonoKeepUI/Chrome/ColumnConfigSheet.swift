@@ -77,7 +77,7 @@ public struct ColumnConfigSheet: View {
                                 }
                             }
                         }
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .disabled(column.isVisible && visibleColumnCount <= 1)
 
                         Spacer(minLength: 8)

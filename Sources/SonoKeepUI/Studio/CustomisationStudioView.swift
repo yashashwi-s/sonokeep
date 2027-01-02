@@ -74,7 +74,7 @@ struct CustomisationStudioView: View {
                     Button("Theme…") { export(theme: true) }
                     Button("Layout…") { export(theme: false) }
                 }.disabled(state.studioLocked)
-                Button("Import…") { importFile() }
+                Button("Import…") { importFile() }.buttonStyle(.bordered)
             }.padding(12)
         }.background(p.surface).foregroundStyle(p.ink)
         .alert("Studio file", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -84,8 +84,8 @@ struct CustomisationStudioView: View {
 
     private var starters: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle("Keep my accent", isOn: $keepAccent)
-            Toggle("Keep my text size", isOn: $keepSize)
+            AccentToggle("Keep my accent", isOn: $keepAccent)
+            AccentToggle("Keep my text size", isOn: $keepSize)
             ForEach(StudioStarterSetupID.allCases) { setup in
                 VStack(alignment: .leading, spacing: 7) {
                     Text(setup.displayName).font(.headline)
@@ -208,7 +208,7 @@ struct StudioModes: View {
                 }
             }
             if state.studioListening.theaterPresentation == .window {
-                Toggle("Native full screen", isOn: state.listeningBinding(\.theaterUseNativeFullScreen, theater: true))
+                AccentToggle("Native full screen", isOn: state.listeningBinding(\.theaterUseNativeFullScreen, theater: true))
             }
             Button(state.studioListening.theaterPresentation == .workspaceTab ? "Open Theater Tab" : "Open Theater Mode") {
                 state.toggleTheater()
@@ -227,9 +227,9 @@ struct StudioModes: View {
                     }
                 }
             }
-            Toggle("Always on Top", isOn: state.listeningBinding(\.miniPlayerAlwaysOnTop))
+            AccentToggle("Always on Top", isOn: state.listeningBinding(\.miniPlayerAlwaysOnTop))
             if state.studioListening.miniPlayerDock == .floating && state.studioListening.miniPlayerStyle == .compactDeck {
-                Toggle("Show Up Next", isOn: state.listeningBinding(\.miniPlayerShowQueue))
+                AccentToggle("Show Up Next", isOn: state.listeningBinding(\.miniPlayerShowQueue))
             }
             Button("Toggle Mini Player") { state.toggleMiniPlayer() }
             Divider()

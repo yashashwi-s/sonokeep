@@ -1078,8 +1078,7 @@ public struct CommandPaletteView: View {
             ),
             score: 0
         ) {
-            appState.isMuted = false
-            appState.setVolume(appState.volume + 0.05)
+            appState.changeVolume(by: 0.05)
         })
 
         list.append(ResolvedEntry(
@@ -1093,8 +1092,7 @@ public struct CommandPaletteView: View {
             ),
             score: 0
         ) {
-            appState.isMuted = false
-            appState.setVolume(appState.volume - 0.05)
+            appState.changeVolume(by: -0.05)
         })
 
         list.append(ResolvedEntry(

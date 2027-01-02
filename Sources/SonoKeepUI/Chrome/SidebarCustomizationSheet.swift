@@ -55,7 +55,7 @@ public struct SidebarCustomizationSheet: View {
 
                                 Toggle("Show \(section.displayName) section", isOn: sectionVisibleBinding(section))
                                     .labelsHidden()
-                                    .toggleStyle(.checkbox)
+                                    .accentCheckbox()
                                     .disabled(!config.canHideSection(section))
                                     .help(
                                         config.canHideSection(section)
@@ -135,7 +135,7 @@ public struct SidebarCustomizationSheet: View {
                                     Toggle(isOn: itemVisibleBinding(item)) {
                                         Label(item.displayName, systemImage: item.systemImage)
                                     }
-                                    .toggleStyle(.checkbox)
+                                    .accentCheckbox()
                                     .disabled(blockedByGuardrail)
                                     .help(
                                         blockedByGuardrail

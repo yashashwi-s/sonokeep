@@ -1,5 +1,6 @@
 import Foundation
 #if os(macOS)
+import AudioToolbox
 import CoreAudio
 #endif
 
@@ -18,28 +19,28 @@ public enum SystemOutputSilence: Equatable, Sendable {
 }
 
 #if os(macOS)
-/// Watches the mute and volume that macOS applies to one output device. Reads only, except for `makeAudible`.
+/// Watches the mute and volume that macOS applies to one output device. Writes only in `makeAudible` and `setLevel`.
 final class SystemOutputLevelMonitor: @unchecked Sendable {
     private let queue = DispatchQueue(label: "audio.sonokeep.system-output-level", qos: .utility)
     // Used on `queue` only.
     private var watched: (deviceID: AudioDeviceID, addresses: [AudioObjectPropertyAddress], block: AudioObjectPropertyListenerBlock)?
 
     /// Calls `onChange` with the present state and again whenever it changes.
-    func watch(_ deviceID: AudioDeviceID?, onChange: @escaping @Sendable (SystemOutputSilence?) -> Void) {
+    func watch(_ deviceID: AudioDeviceID?, onChange: @escaping @Sendable (SystemOutputSilence?, Float?) -> Void) {
         queue.async { [self] in
             unwatch()
             guard let deviceID, deviceID != kAudioObjectUnknown else {
-                onChange(nil)
+                onChange(nil, nil)
                 return
             }
-            let block: AudioObjectPropertyListenerBlock = { _, _ in onChange(Self.silence(of: deviceID)) }
+            let block: AudioObjectPropertyListenerBlock = { _, _ in onChange(Self.silence(of: deviceID), Self.level(of: deviceID)) }
             let addresses = Self.controls(kAudioDevicePropertyMute, of: deviceID)
                 + Self.controls(kAudioDevicePropertyVolumeScalar, of: deviceID)
             for var address in addresses {
                 AudioObjectAddPropertyListenerBlock(deviceID, &address, queue, block)
             }
             watched = (deviceID, addresses, block)
-            onChange(Self.silence(of: deviceID))
+            onChange(Self.silence(of: deviceID), Self.level(of: deviceID))
         }
     }
 
@@ -64,6 +65,56 @@ final class SystemOutputLevelMonitor: @unchecked Sendable {
                 AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &quiet)
             }
         }
+    }
+
+    /// The volume that the keyboard and Control Center show for this output, or `nil` when macOS cannot set one: many DACs and
+    /// displays have only a knob of their own.
+    static func level(of deviceID: AudioDeviceID) -> Float? {
+        var address = mainVolume
+        var settable: DarwinBoolean = false
+        guard AudioObjectHasProperty(deviceID, &address),
+              AudioObjectIsPropertySettable(deviceID, &address, &settable) == noErr, settable.boolValue else { return nil }
+        return read(deviceID, mainVolume, Float32(1))
+    }
+
+    func setLevel(_ level: Float, of deviceID: AudioDeviceID) {
+        queue.async { Self.write(level, to: deviceID) }
+    }
+
+    /// Turns the output down by a factor of the sound's amplitude, so that what was quiet in the app stays as quiet when the app
+    /// itself plays at full level from then on. Calls back when that is done.
+    func lower(_ deviceID: AudioDeviceID, byGain gain: Float, then done: @escaping @Sendable () -> Void) {
+        queue.async {
+            defer { done() }
+            guard gain < 1, let level = Self.level(of: deviceID) else { return }
+            var wanted = level * max(0, gain)
+            if gain > 0, let control = Self.controls(kAudioDevicePropertyVolumeScalar, of: deviceID).first {
+                func converted(_ selector: AudioObjectPropertySelector, _ value: Float) -> Float? {
+                    var address = control
+                    address.mSelector = selector
+                    guard AudioObjectHasProperty(deviceID, &address) else { return nil }
+                    return Self.read(deviceID, address, value)
+                }
+                if let decibels = converted(kAudioDevicePropertyVolumeScalarToDecibels, level),
+                   let scalar = converted(kAudioDevicePropertyVolumeDecibelsToScalar, decibels + 20 * log10(gain)), scalar.isFinite {
+                    wanted = scalar
+                }
+            }
+            // Never louder than before, whatever a driver answers.
+            Self.write(min(level, wanted), to: deviceID)
+        }
+    }
+
+    private static let mainVolume = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume, mScope: kAudioDevicePropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain
+    )
+
+    private static func write(_ level: Float, to deviceID: AudioDeviceID) {
+        guard level.isFinite else { return }
+        var address = mainVolume
+        var value = Float32(min(1, max(0, level)))
+        AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
     }
 
     static func silence(of deviceID: AudioDeviceID) -> SystemOutputSilence? {

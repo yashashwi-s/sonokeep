@@ -1449,7 +1449,7 @@ public struct YearInReviewExportSheet: View {
                                     }
                                 }
                             ))
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                             .font(SKTokens.bodyFont(textSize))
                             .disabled(cannotDisable)
                         }
@@ -1462,7 +1462,7 @@ public struct YearInReviewExportSheet: View {
                             .accessibilityAddTraits(.isHeader)
 
                         Toggle("Hide track titles", isOn: $hideTrackTitles)
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                             .font(SKTokens.bodyFont(textSize))
                     }
 

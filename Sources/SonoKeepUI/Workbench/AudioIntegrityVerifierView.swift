@@ -82,7 +82,7 @@ public struct AudioIntegrityVerifierView: View {
                     summaryBadge(String(localized: "Missing"), count: report.missingCount, color: .secondary)
                     Spacer()
                     Toggle("Problems only", isOn: $filterProblemsOnly)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .controlSize(.small)
                     Button("Export CSV Log…") {
                         exportCSV(report)

@@ -290,7 +290,7 @@ public struct SmartPlaylistEditorSheet: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
                                 Toggle("Limit to", isOn: $limitEnabled)
-                                    .toggleStyle(.checkbox)
+                                    .accentCheckbox()
                                     .font(.caption)
 
                                 TextField("50", text: $limitText)
@@ -346,7 +346,7 @@ public struct SmartPlaylistEditorSheet: View {
                                 Toggle("Keep whole albums together", isOn: $wholeAlbumsMode)
                                 Toggle("Exclude offline tracks", isOn: $excludeOffline)
                             }
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                             .font(.caption)
                         }
                     }

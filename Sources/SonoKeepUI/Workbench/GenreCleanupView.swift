@@ -178,7 +178,7 @@ public struct GenreCleanupView: View {
                                         else { ignoredSuggestionIDs.insert(sug.id) }
                                     }
                                 ))
-                                .toggleStyle(.checkbox)
+                                .accentCheckbox()
                                 .labelsHidden()
 
                                 VStack(alignment: .leading, spacing: 2) {
@@ -232,7 +232,7 @@ public struct GenreCleanupView: View {
                     Toggle("Comma (,)", isOn: $splitComma)
                     Toggle("Pipe (|)", isOn: $splitPipe)
                 }
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(.caption)
 
                 HStack(spacing: 8) {
@@ -314,7 +314,7 @@ public struct GenreCleanupView: View {
                                         }
                                     }
                                 ))
-                                .toggleStyle(.checkbox)
+                                .accentCheckbox()
                                 .labelsHidden()
 
                                 Text(stat.name)
@@ -411,7 +411,7 @@ public struct GenreCleanupView: View {
                 }
 
                 Toggle("Case-insensitive match", isOn: $mergeCaseInsensitive)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(.caption)
             }
             .padding(10)

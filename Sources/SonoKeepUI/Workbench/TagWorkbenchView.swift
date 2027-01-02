@@ -679,7 +679,7 @@ public struct TagWorkbenchView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Toggle("Enable step \(index + 1): \(actionStepTitle(step.wrappedValue.kind))", isOn: step.isEnabled)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .labelsHidden()
 
                 Text("\(index + 1). \(actionStepTitle(step.wrappedValue.kind))")
@@ -777,7 +777,7 @@ public struct TagWorkbenchView: View {
                         .font(.system(.caption2, design: .monospaced))
                         .disabled(isReadOnly)
                     Toggle("Case sensitive", isOn: step.flag)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .font(.caption2)
                         .disabled(isReadOnly)
                 }
@@ -794,7 +794,7 @@ public struct TagWorkbenchView: View {
                         .frame(width: 150)
                         .disabled(isReadOnly)
                     Toggle("Swap Artist ↔ Title", isOn: step.flag)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .font(.caption2)
                         .disabled(isReadOnly)
                 }
@@ -810,14 +810,14 @@ public struct TagWorkbenchView: View {
                         .frame(width: 54)
                         .disabled(isReadOnly)
                     Toggle("Reset per disc", isOn: step.flag)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .font(.caption2)
                         .disabled(isReadOnly)
                 }
 
             case .generateSortTags:
                 Toggle("Invert person names (\"Last, First\")", isOn: step.flag)
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(.caption2)
                     .disabled(isReadOnly)
 
@@ -1074,7 +1074,7 @@ public struct TagWorkbenchView: View {
 
                 HStack {
                     Toggle("Case sensitive", isOn: $caseSensitive)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .font(.caption)
 
                     Spacer()
@@ -1207,12 +1207,12 @@ public struct TagWorkbenchView: View {
                             .controlSize(.small)
                             .font(.system(.caption, design: .monospaced))
                         Toggle("Regular expression", isOn: $splitUseRegex)
-                            .toggleStyle(.checkbox)
+                            .accentCheckbox()
                             .font(.caption)
                     }
 
                     Toggle("Swap Artist ↔ Title", isOn: $splitSwap)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .font(.caption)
 
                     Button("Preview Split") {
@@ -1237,7 +1237,7 @@ public struct TagWorkbenchView: View {
                     Toggle("Set track totals", isOn: $autoNumSetTrackTotals)
                     Toggle("Set disc numbers & totals", isOn: $autoNumSetDiscNumbers)
                 }
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(.caption)
 
                 Button("Preview Numbering") {
@@ -1349,7 +1349,7 @@ public struct TagWorkbenchView: View {
             WorkbenchCard(title: String(localized: "Sort Tag Generator")) {
                 HStack(spacing: 12) {
                     Toggle("Invert person names (e.g. \"Bach, Johann Sebastian\")", isOn: $invertPersonNames)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .font(.caption)
 
                     Spacer()
@@ -1503,9 +1503,9 @@ public struct TagWorkbenchView: View {
 
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 14) {
-                            Toggle("FAT32 / SMB safe", isOn: $organizeFat32Safe)
-                            Toggle("Remove empty dirs", isOn: $organizeRemoveEmptyDirs)
-                            Toggle("Show unchanged", isOn: $organizeShowUnchanged)
+                            AccentToggle("FAT32 / SMB safe", isOn: $organizeFat32Safe)
+                            AccentToggle("Remove empty dirs", isOn: $organizeRemoveEmptyDirs)
+                            AccentToggle("Show unchanged", isOn: $organizeShowUnchanged)
                             Spacer()
                             Button("Dry-Run Preview") {
                                 previewOrganizeMoves()
@@ -1517,9 +1517,9 @@ public struct TagWorkbenchView: View {
                         }
                         VStack(alignment: .leading, spacing: 8) {
                             WorkbenchWrapLayout(spacing: 12, lineSpacing: 6) {
-                                Toggle("FAT32 / SMB safe", isOn: $organizeFat32Safe)
-                                Toggle("Remove empty dirs", isOn: $organizeRemoveEmptyDirs)
-                                Toggle("Show unchanged", isOn: $organizeShowUnchanged)
+                                AccentToggle("FAT32 / SMB safe", isOn: $organizeFat32Safe)
+                                AccentToggle("Remove empty dirs", isOn: $organizeRemoveEmptyDirs)
+                                AccentToggle("Show unchanged", isOn: $organizeShowUnchanged)
                             }
                             HStack {
                                 Spacer()
@@ -1533,7 +1533,7 @@ public struct TagWorkbenchView: View {
                             }
                         }
                     }
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .font(.caption)
 
                     if !organizePlan.isEmpty {
@@ -1837,12 +1837,12 @@ public struct TagWorkbenchView: View {
     private var replayGainPermanentControls: some View {
         #if !MAC_APP_STORE
         Toggle("Keep backup copies", isOn: $rgCreateBackupForPermanent)
-            .toggleStyle(.checkbox)
+            .accentCheckbox()
             .font(.caption)
 
         if rgScanMode == .album {
             Toggle("Use Album Gain", isOn: $rgUseAlbumGainForPermanent)
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(.caption)
         }
 

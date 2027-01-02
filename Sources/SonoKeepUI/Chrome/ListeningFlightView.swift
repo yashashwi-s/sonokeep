@@ -58,7 +58,7 @@ struct ListeningFlightView: View {
                 }
                 if model.comparing {
                     HStack {
-                        Toggle(musicText("flight.repeat", "Repeat excerpt"), isOn: $model.repeating)
+                        AccentToggle(musicText("flight.repeat", "Repeat excerpt"), isOn: $model.repeating)
                         Spacer()
                         Text(shownNumber("B   %+.2f dB    ΔDR %+.1f",pack.diff.loudnessMatchGainDbForB,pack.diff.deltaDynamicRangeDR))
                             .monospacedDigit()
@@ -235,7 +235,7 @@ struct ListeningFlightView: View {
             case 2:
                 Text(shownNumber("1 kHz    Q 1    %+.1f dB",model.gain)).monospacedDigit()
                 Slider(value: $model.gain,in: -12...0,step: 0.5).accessibilityLabel(names.indices.contains(2) ? names[2] : "Mastering EQ")
-                Toggle(musicText("flight.bypass", "Bypass"),isOn: $model.bypass)
+                AccentToggle(musicText("flight.bypass", "Bypass"),isOn: $model.bypass)
                 Button(musicText("flight.reset", "Reset")) {
                     model.gain = 0
                     model.bypass = false

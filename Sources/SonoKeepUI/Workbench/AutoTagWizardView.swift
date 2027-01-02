@@ -282,7 +282,7 @@ public struct AutoTagWizardView: View {
                     Toggle("AcoustID", isOn: $useAcoustID)
                     #endif
                 }
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(.caption)
 
                 if !hasDiscogsToken {
@@ -528,7 +528,7 @@ public struct AutoTagWizardView: View {
                                                 get: { Self.isChosen(idx, in: diffPlan?.items) },
                                                 set: { if diffPlan?.items.indices.contains(idx) == true { diffPlan?.items[idx].isSelected = $0 } }
                                             ))
-                                            .toggleStyle(.checkbox)
+                                            .accentCheckbox()
                                             .labelsHidden()
                                             .frame(width: 18)
 
@@ -602,7 +602,7 @@ public struct AutoTagWizardView: View {
                                     "Embed cover art into files",
                                     isOn: isLibraryOnly ? .constant(false) : $includeCoverArt
                                 )
-                                .toggleStyle(.checkbox)
+                                .accentCheckbox()
                                 .font(.caption)
                                 .disabled(isLibraryOnly)
                                 .help(isLibraryOnly ? "Turn on Safe Tag Writing in Settings ▸ General" : "Embed cover art into files on apply")

@@ -377,7 +377,7 @@ public struct InternetRadioTunerView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             TextField("Genre", text: $newGenre)
-            Toggle("Lossless FLAC Stream", isOn: $newLossless)
+            AccentToggle("Lossless FLAC Stream", isOn: $newLossless)
             HStack {
                 Spacer()
                 Button("Cancel") {

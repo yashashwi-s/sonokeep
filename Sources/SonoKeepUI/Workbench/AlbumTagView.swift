@@ -125,7 +125,7 @@ struct AlbumTagView: View {
                 get: { album.isTicked && !album.changedSongs.isEmpty },
                 set: { isOn in session.edit(album.id) { $0.isTicked = isOn } }
             ))
-            .toggleStyle(.checkbox)
+            .accentCheckbox()
             .labelsHidden()
             .disabled(album.changedSongs.isEmpty)
 
@@ -291,11 +291,11 @@ struct AlbumTagView: View {
                     if let art = album.cover {
                         Text(verbatim: "\(art.width) × \(art.height) px · \(WorkbenchFormatters.byteCount(Int64(art.data.count)))")
                             .font(.caption.monospacedDigit())
-                        Toggle("Use this cover", isOn: Binding(
+                        AccentToggle("Use this cover", isOn: Binding(
                             get: { album.usesCover }, set: { isOn in session.edit(album.id) { $0.usesCover = isOn } }
                         ))
                         if album.songsWithoutCover < album.group.tracks.count {
-                            Toggle("Also for songs that already have a cover", isOn: Binding(
+                            AccentToggle("Also for songs that already have a cover", isOn: Binding(
                                 get: { album.replacesCovers }, set: { isOn in session.edit(album.id) { $0.replacesCovers = isOn } }
                             ))
                             .disabled(!album.usesCover)
@@ -312,7 +312,7 @@ struct AlbumTagView: View {
                             .disabled(album.isFetchingCover)
                     }
                 }
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(.caption)
                 Spacer(minLength: 0)
             }
@@ -359,7 +359,7 @@ struct AlbumTagView: View {
                 Toggle("Include \(track.displayTitle)", isOn: Binding(
                     get: { song.isIncluded }, set: { isOn in session.edit(albumID) { $0.plan?.setIncluded(isOn, song: song.id) } }
                 ))
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .labelsHidden()
                 .disabled(song.changes == nil)
                 Text(verbatim: title)
@@ -437,7 +437,7 @@ private struct AlbumTagFieldRow: View {
         let name = field == .custom ? (customKey ?? String(localized: "Custom")) : field.displayLabel
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Toggle("Apply \(name) change", isOn: Binding(get: { isSelected }, set: select))
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .labelsHidden()
                 .frame(width: 18)
             Text(name)

@@ -208,8 +208,8 @@ struct ArchiveEditionSheet: View {
             TextField("Title (optional)", text: Binding(
                 get: { options.title ?? "" }, set: { options.title = $0.isEmpty ? nil : $0 }
             ))
-            Toggle("Numbered index", isOn: $options.showIndex).disabled(options.format != .portrait)
-            Toggle("Show artist names", isOn: $options.showArtistNames)
+            AccentToggle("Numbered index", isOn: $options.showIndex).disabled(options.format != .portrait)
+            AccentToggle("Show artist names", isOn: $options.showArtistNames)
         }
     }
 

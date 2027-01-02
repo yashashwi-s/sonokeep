@@ -805,7 +805,7 @@ public struct LibraryHealthView: View {
                                         else { selectedRelinkTrackIDs.remove(cand.trackID) }
                                     }
                                 ))
-                                .toggleStyle(.checkbox)
+                                .accentCheckbox()
                                 .labelsHidden()
                                 .frame(width: 18)
 

@@ -419,10 +419,10 @@ public struct StudioSurfacePalette: Codable, Sendable, Hashable {
             switch skin {
             case .studio:
                 return StudioSurfacePalette(
-                    canvas: StudioSRGB(hex: "#16191F")!, surface: StudioSRGB(hex: "#20242C")!,
-                    sidebar: StudioSRGB(hex: "#191E26")!, raised: StudioSRGB(hex: "#2B313C")!,
-                    hairline: StudioSRGB(hex: "#3B424F")!, text: StudioSRGB(hex: "#F3F6FB")!,
-                    detail: StudioSRGB(hex: "#BEC8D6")!, selection: StudioSRGB(hex: "#293F59")!
+                    canvas: StudioSRGB(hex: "#1A1A1A")!, surface: StudioSRGB(hex: "#242424")!,
+                    sidebar: StudioSRGB(hex: "#1F1F1F")!, raised: StudioSRGB(hex: "#303030")!,
+                    hairline: StudioSRGB(hex: "#3D3D3D")!, text: StudioSRGB(hex: "#F2F2F2")!,
+                    detail: StudioSRGB(hex: "#BDBDBD")!, selection: StudioSRGB(hex: "#3A3A3A")!
                 )
             case .paper:
                 return StudioSurfacePalette(
@@ -492,10 +492,10 @@ public struct StudioSurfacePalette: Codable, Sendable, Hashable {
             switch skin {
             case .studio:
                 return StudioSurfacePalette(
-                    canvas: StudioSRGB(hex: "#F4F6F9")!, surface: StudioSRGB(hex: "#FFFFFF")!,
-                    sidebar: StudioSRGB(hex: "#E8EDF3")!, raised: StudioSRGB(hex: "#FCFCFE")!,
-                    hairline: StudioSRGB(hex: "#D1D7DF")!, text: StudioSRGB(hex: "#17202B")!,
-                    detail: StudioSRGB(hex: "#465260")!, selection: StudioSRGB(hex: "#D9E8FC")!
+                    canvas: StudioSRGB(hex: "#FAFAF9")!, surface: StudioSRGB(hex: "#FFFFFF")!,
+                    sidebar: StudioSRGB(hex: "#F0F0EF")!, raised: StudioSRGB(hex: "#FFFFFF")!,
+                    hairline: StudioSRGB(hex: "#DADAD8")!, text: StudioSRGB(hex: "#1C1C1C")!,
+                    detail: StudioSRGB(hex: "#545452")!, selection: StudioSRGB(hex: "#E3E3E1")!
                 )
             case .paper:
                 return StudioSurfacePalette(
@@ -1029,7 +1029,7 @@ public enum StudioColorResolver {
         let base = color.oklch
         var lo = isDark ? 0.0 : base.l
         var hi = isDark ? base.l : 1.0
-        var best = isDark ? StudioSRGB(hex: "#16181C")! : StudioSRGB(hex: "#F4F6F9")!
+        var best = isDark ? StudioSRGB(hex: "#1A1A1A")! : StudioSRGB(hex: "#FAFAF9")!
         let cappedChroma = min(base.c, 0.06)
         for _ in 0..<18 {
             let mid = (lo + hi) * 0.5

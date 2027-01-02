@@ -2438,12 +2438,12 @@ struct StudioCaptionControls: View {
                 }
             )
             .accessibilityLabel("Cover size")
-            Toggle("Two-line title", isOn: toggle(\.twoLineTitle))
-            Toggle("Artist byline", isOn: toggle(\.showArtistByline))
+            AccentToggle("Two-line title", isOn: toggle(\.twoLineTitle))
+            AccentToggle("Artist byline", isOn: toggle(\.showArtistByline))
             Text("Details · up to three").font(.headline)
             ForEach(StudioCaptionToken.allCases) { token in
                 let chosen = w.albumCaptionTemplate.detailTokens.contains(token.rawValue)
-                Toggle(token.displayName, isOn: Binding(get: { chosen }, set: { on in
+                AccentToggle(token.displayName, isOn: Binding(get: { chosen }, set: { on in
                     state.editWorkspace {
                         $0.albumCaptionTemplate.detailTokens.removeAll { $0 == token.rawValue }
                         if on { $0.albumCaptionTemplate.detailTokens.append(token.rawValue) }

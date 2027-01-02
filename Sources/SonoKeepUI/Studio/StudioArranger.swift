@@ -128,9 +128,9 @@ struct StudioArranger: View {
             switch state.studioZone {
             case .sidebar:
                 let showBadge = !state.hasStudioPassEntitlement
-                Toggle("Show Sidebar", isOn: Binding(get: { state.studioSidebar }, set: { value in state.editDetails { $0.sidebar = value } }))
+                AccentToggle("Show Sidebar", isOn: Binding(get: { state.studioSidebar }, set: { value in state.editDetails { $0.sidebar = value } }))
                 studioPicker(String(localized: "Artwork Card"), bind(\.sidebarArtworkMode), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
-                Toggle("Hide empty sections", isOn: bind(\.hideEmptySidebarSections))
+                AccentToggle("Hide empty sections", isOn: bind(\.hideEmptySidebarSections))
             case .filters: filters
             case .center:
                 studioPicker(
@@ -138,7 +138,7 @@ struct StudioArranger: View {
                     Binding(get: { state.studioCenterMode }, set: { state.setStudioCenterViewMode($0) }),
                     \.displayName
                 )
-                Toggle("Show Alphabet Index", isOn: bind(\.showAlphabetIndex))
+                AccentToggle("Show Alphabet Index", isOn: bind(\.showAlphabetIndex))
                 if w.viewMode == .albums || state.destination == .albums { StudioCaptionControls() }
             case .right: panels
             case .player:
@@ -191,7 +191,7 @@ struct StudioArranger: View {
                 DisclosureGroup("Controls", isExpanded: $controlsExpanded) {
                     LazyVGrid(columns: [.init(.flexible(), alignment: .leading), .init(.flexible(), alignment: .leading)], alignment: .leading) {
                         ForEach(StudioTransportExtra.allCases) { extra in
-                            Toggle(extra.label, isOn: Binding(get: { w.transportExtras.contains(extra) }, set: { on in
+                            AccentToggle(extra.label, isOn: Binding(get: { w.transportExtras.contains(extra) }, set: { on in
                                 state.editWorkspace { value in
                                     value.transportExtras.removeAll { $0 == extra }
                                     if on { value.transportExtras.append(extra) }
@@ -205,7 +205,7 @@ struct StudioArranger: View {
                     StudioToolbarCommandsEditor().padding(.top, 6)
                 }
             case .statusBar:
-                Toggle("Show Status Bar", isOn: bind(\.showStatusBar))
+                AccentToggle("Show Status Bar", isOn: bind(\.showStatusBar))
                 Text("Displays selection, filter, or library totals alongside quick Sidebar, Auto-DJ, ReplayGain, EQ, and Right Panel switches.")
                     .font(.caption)
                     .foregroundStyle(p.secondaryInk)
@@ -233,7 +233,7 @@ struct StudioArranger: View {
 
     private var filters: some View {
         Group {
-            Toggle("Show Column Browser", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
+            AccentToggle("Show Column Browser", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
             studioPicker(String(localized: "Placement"), bind(\.browserPlacement), \.displayName)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Presentation").font(.caption).foregroundStyle(p.secondaryInk)

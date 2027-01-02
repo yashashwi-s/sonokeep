@@ -1095,7 +1095,7 @@ private struct InspectorTagsEditorTab: View {
                                 set: { isGapless = $0; dirtyFields.insert("isGapless") }
                             ))
                         }
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .font(.caption)
                     }
 
@@ -1633,7 +1633,7 @@ private struct InspectorTagsEditorTab: View {
 
             if !active.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Toggle(isOn: Binding(
+                    AccentToggle(isOn: Binding(
                         get: { allSkipped },
                         set: { nextSkipped in
                             let ids = active.map(\.id)
@@ -1654,7 +1654,7 @@ private struct InspectorTagsEditorTab: View {
                             }
                         }
                     }
-                    .toggleStyle(.checkbox)
+                    .accentCheckbox()
                     .controlSize(.small)
                     .accessibilityValue(isSkippedMixed ? "Mixed" : (allSkipped ? "On" : "Off"))
 
@@ -3083,7 +3083,7 @@ internal struct InspectorLyricsTab: View {
 
                 HStack {
                     Toggle("Follow selection", isOn: $followSelection)
-                        .toggleStyle(.checkbox)
+                        .accentCheckbox()
                         .controlSize(.small)
                         .font(.caption2)
                         .foregroundStyle(.secondary)

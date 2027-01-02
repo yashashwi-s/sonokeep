@@ -50,7 +50,7 @@ final class WorkspaceRenderTests: XCTestCase {
                 .environment(\.skRowDensity, state.preferences.rowDensity)
                 .environment(\.colorScheme, scheme)
                 .environment(\.controlActiveState, .key)
-                .tint(palette.accentText)
+                .tint(palette.ink)
                 .frame(width: width, height: height)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: size)
@@ -83,9 +83,8 @@ final class WorkspaceRenderTests: XCTestCase {
             XCTAssertTrue(png.count > 8_000, "\(name) appears empty")
         }
 
-        if wants("onboarding") { await state.listeningFlight.prepare() }
-        try await render(OnboardingSheetView(), "onboarding", 860, 660)
-        try await render(OnboardingSheetView(), "onboarding_dark", 860, 660, dark: true)
+        try await render(OnboardingSheetView(), "onboarding", 580, 560)
+        try await render(OnboardingSheetView(), "onboarding_dark", 580, 560, dark: true)
         try await render(CommandPaletteView(), "palette", 900, 620)
         try await render(MainWindowView(), "empty", 1100, 700)
         await state.loadDemoLibrary()
@@ -93,6 +92,13 @@ final class WorkspaceRenderTests: XCTestCase {
             state.selectedTrackIDs = [track.id]
             state.currentTrack = track
         }
+        state.destination = .home
+        try await render(MainWindowView(), "home", 1280, 820)
+        try await render(MainWindowView(), "home_dark", 1280, 820, dark: true)
+        state.studioPresented = true
+        try await render(MainWindowView(), "home_customize", 1440, 900, dark: true)
+        state.studioPresented = false
+        try await render(EQAndDSPView(isPopover: true) {}, "equalizer_popover", 520, 440, dark: true)
         for pane in SettingsPane.allCases {
             try await render(PreferencesView(initialPane: pane), pane.rawValue, 840, 600)
         }
@@ -491,7 +497,7 @@ final class WorkspaceRenderTests: XCTestCase {
                 .environment(\.skRowDensity, state.preferences.rowDensity)
                 .environment(\.colorScheme, scheme)
                 .environment(\.controlActiveState, .key)
-                .tint(palette.accentText)
+                .tint(palette.ink)
                 .frame(width: width, height: height)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: size)
@@ -736,7 +742,7 @@ final class WorkspaceRenderTests: XCTestCase {
                 .environment(\.skRowDensity, state.preferences.rowDensity)
                 .environment(\.colorScheme, scheme)
                 .environment(\.controlActiveState, .key)
-                .tint(palette.accentText)
+                .tint(palette.ink)
                 .frame(width: width, height: height)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: size)
@@ -1052,7 +1058,7 @@ final class WorkspaceRenderTests: XCTestCase {
                 .environment(\.skRowDensity, state.preferences.rowDensity)
                 .environment(\.colorScheme, scheme)
                 .environment(\.controlActiveState, .key)
-                .tint(palette.accentText)
+                .tint(palette.ink)
                 .frame(width: width, height: height)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
@@ -1262,7 +1268,7 @@ final class WorkspaceRenderTests: XCTestCase {
                 .environment(\.skRowDensity, state.preferences.rowDensity)
                 .environment(\.colorScheme, scheme)
                 .environment(\.controlActiveState, .key)
-                .tint(palette.accentText)
+                .tint(palette.ink)
                 .frame(width: width, height: height)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
@@ -1458,7 +1464,7 @@ final class WorkspaceRenderTests: XCTestCase {
                 .environment(\.skRowDensity, state.preferences.rowDensity)
                 .environment(\.colorScheme, scheme)
                 .environment(\.controlActiveState, .key)
-                .tint(palette.accentText)
+                .tint(palette.ink)
                 .frame(width: width, height: height)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))
@@ -1621,7 +1627,7 @@ final class WorkspaceRenderTests: XCTestCase {
                 .environment(\.skRowDensity, state.preferences.rowDensity)
                 .environment(\.colorScheme, scheme)
                 .environment(\.controlActiveState, .key)
-                .tint(palette.accentText)
+                .tint(palette.ink)
                 .frame(width: width, height: height)
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: height))

@@ -827,12 +827,12 @@ public struct PlayQueueView: View {
     private var queueStops: some View {
         HStack(spacing: 10) {
             Toggle("Stop After Current", isOn: $appState.stopAfterCurrent)
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(.caption)
                 .disabled(appState.currentTrack == nil)
 
             Toggle("Stop After Album", isOn: $appState.stopAfterCurrentAlbum)
-                .toggleStyle(.checkbox)
+                .accentCheckbox()
                 .font(.caption)
                 .disabled(appState.currentTrack == nil)
         }

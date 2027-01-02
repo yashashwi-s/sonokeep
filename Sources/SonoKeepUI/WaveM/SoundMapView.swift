@@ -195,7 +195,7 @@ struct SoundMapView: View {
                         model.reorder(Array(model.draft.orderedIDs.reversed()))
                     }.disabled(!model.canCommit)
                     Button(musicText("map.refit", "Refit")) { model.pan = .zero; model.zoom = 1; refit += 1 }
-                    Toggle(musicText("map.literal", "Brightness × Energy"), isOn: $model.literal)
+                    AccentToggle(musicText("map.literal", "Brightness × Energy"), isOn: $model.literal)
                     scanButton
                 }.padding(.vertical, 3)
             }

@@ -228,7 +228,7 @@ public struct ABXComparatorView: View {
                         .controlSize(.small)
                     }
 
-                    Toggle("Loudness match (Fingerprint / ReplayGain)", isOn: $loudnessMatchEnabled)
+                    AccentToggle("Loudness match (Fingerprint / ReplayGain)", isOn: $loudnessMatchEnabled)
                         .font(SKTokens.captionFont(textSize))
                 }
 
