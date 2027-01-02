@@ -2262,6 +2262,22 @@ public enum ID3TagCodec {
 
         let audioBytes = audioEnd - frame.offset
 
+        // Reject Xing/Info/VBRI headers whose declared frame count cannot match any real MPEG bitrate (8...448 kbps,
+        // with 4...640 kbps margin). Random bytes there otherwise report hundreds of days or thousands of kbps.
+        func isPlausibleVBRHeader(totalFrames: UInt32, totalBytes: UInt32?) -> Bool {
+            guard totalFrames > 0 else { return false }
+            let duration = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
+            guard duration > 0 && duration.isFinite else { return false }
+            let audioKbps = Double(audioBytes) * 8.0 / duration / 1000.0
+            guard audioKbps <= 640.0 else { return false }
+            let declaredBytes = totalBytes.map { Int($0) } ?? 0
+            if declaredBytes > 0 && audioBytes < Int(Double(declaredBytes) * 0.85) {
+                let declaredKbps = Double(declaredBytes) * 8.0 / duration / 1000.0
+                return (4.0...640.0).contains(declaredKbps) && duration <= 24 * 3600
+            }
+            return audioKbps >= 4.0
+        }
+
         // Check Xing / Info header inside first frame
         let sideInfoLen: Int
         if frame.verBits == 3 {
@@ -2285,7 +2301,7 @@ public enum ID3TagCodec {
                     totalBytes = readUInt32BE(data, at: cursor)
                     cursor += 4
                 }
-                if let totalFrames, totalFrames > 0 {
+                if let totalFrames, isPlausibleVBRHeader(totalFrames: totalFrames, totalBytes: totalBytes) {
                     info.durationSeconds = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
                     if info.durationSeconds > 0 {
                         info.bitrateKbps = Int(clamped: (Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
@@ -2306,7 +2322,7 @@ public enum ID3TagCodec {
             if tag == "VBRI" {
                 let totalBytes = readUInt32BE(data, at: vbriOffset + 10)
                 let totalFrames = readUInt32BE(data, at: vbriOffset + 14)
-                if totalFrames > 0 {
+                if isPlausibleVBRHeader(totalFrames: totalFrames, totalBytes: totalBytes > 0 ? totalBytes : nil) {
                     info.durationSeconds = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
                     if info.durationSeconds > 0 {
                         info.bitrateKbps = Int(clamped: (Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())

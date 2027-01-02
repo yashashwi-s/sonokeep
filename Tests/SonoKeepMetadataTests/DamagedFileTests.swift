@@ -381,6 +381,48 @@ final class DamagedFileTests: XCTestCase {
         XCTAssertNil(track.replayGainTrackPeak)
     }
 
+    /// Wrong Xing or VBRI frame counts must not inflate song duration to months or bitrate to thousands of kbps.
+    func testImpossibleXingAndVBRIHeadersFallBackToRealAudioLength() throws {
+        func big(_ v: UInt32) -> [UInt8] {
+            [UInt8((v >> 24) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 8) & 0xFF), UInt8(v & 0xFF)]
+        }
+        func mpegFrame(prefix: [UInt8] = []) -> [UInt8] {
+            // MPEG-1 Layer III 128 kbps 44100 Hz stereo -> 417 bytes total (4 header + 413 payload)
+            let body = prefix + [UInt8](repeating: 0x55, count: max(0, 413 - prefix.count))
+            return [0xFF, 0xFB, 0x90, 0x04] + Array(body.prefix(413))
+        }
+        let tailFrames = (0..<20).flatMap { _ in mpegFrame() }
+        let realBytes = UInt32(417 + tailFrames.count)
+
+        // 1. Huge Xing totalFrames (0x40000000 -> previously 324 days)
+        let hugeXing = mpegFrame(prefix: [UInt8](repeating: 0, count: 32) + Array("Xing".utf8) + big(3) + big(0x4000_0000) + big(realBytes)) + tailFrames
+        let hugeXingURL = tempDir.appendingPathComponent("huge-xing.mp3")
+        try Data(hugeXing).write(to: hugeXingURL)
+        let (t1, _) = try MetadataIO.readTrack(at: hugeXingURL)
+        XCTAssertLessThan(t1.durationSeconds, 2.0)
+        XCTAssertGreaterThan(t1.durationSeconds, 0.3)
+        XCTAssertEqual(t1.bitrateKbps, 128)
+
+        // 2. Tiny Xing totalFrames = 1 on multi-frame MP3 (previously 3,193 kbps)
+        let tinyXing = mpegFrame(prefix: [UInt8](repeating: 0, count: 32) + Array("Xing".utf8) + big(3) + big(1) + big(realBytes)) + tailFrames
+        let tinyXingURL = tempDir.appendingPathComponent("tiny-xing.mp3")
+        try Data(tinyXing).write(to: tinyXingURL)
+        let (t2, _) = try MetadataIO.readTrack(at: tinyXingURL)
+        XCTAssertLessThan(t2.durationSeconds, 2.0)
+        XCTAssertGreaterThan(t2.durationSeconds, 0.3)
+        XCTAssertLessThanOrEqual(t2.bitrateKbps, 320)
+
+        // 3. Huge VBRI totalFrames (0x30000000 -> previously 243 days)
+        let vbriPrefix = [UInt8](repeating: 0, count: 32) + Array("VBRI".utf8) + [0, 1, 0, 0, 0, 75] + big(realBytes) + big(0x3000_0000) + [0, 0, 0, 1, 0, 2, 0, 1]
+        let hugeVBRI = mpegFrame(prefix: vbriPrefix) + tailFrames
+        let hugeVBRIURL = tempDir.appendingPathComponent("huge-vbri.mp3")
+        try Data(hugeVBRI).write(to: hugeVBRIURL)
+        let (t3, _) = try MetadataIO.readTrack(at: hugeVBRIURL)
+        XCTAssertLessThan(t3.durationSeconds, 2.0)
+        XCTAssertGreaterThan(t3.durationSeconds, 0.3)
+        XCTAssertEqual(t3.bitrateKbps, 128)
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
