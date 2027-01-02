@@ -1,0 +1,2 @@
+Read at 02 Jan 07:40 Indian time:  percent of the five-hour window used, reset at  Indian time. Week:  percent used.
+The owner allows 80 percent of the week. One full five-hour window is about half of the week. When these numbers are older than 30 minutes, the owner's Mac sleeps and nobody updates them: use this window until 85 percent as you estimate it, in the next window work at most two hours, then push everything and end for good, without an alarm.
