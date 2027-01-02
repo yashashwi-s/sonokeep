@@ -22,6 +22,7 @@ struct SlidingSidePanel<Panel: View>: ViewModifier {
     @State private var opened = Date()
     @State private var dragged: CGFloat = 0
     @State private var showsResizeCursor = false
+    @State private var roomTask: Task<Void, Never>?
 
     private func within(_ width: CGFloat) -> CGFloat { min(widths.upperBound, max(widths.lowerBound, width)) }
     private var shownWidth: CGFloat { within(width + dragged).rounded() }
@@ -34,6 +35,10 @@ struct SlidingSidePanel<Panel: View>: ViewModifier {
             }
             .onChange(of: isPresented, initial: true) { before, presented in
                 show(presented, animated: before != presented)
+            }
+            .onDisappear {
+                roomTask?.cancel()
+                roomTask = nil
             }
     }
 
@@ -76,9 +81,23 @@ struct SlidingSidePanel<Panel: View>: ViewModifier {
 
     private func show(_ shown: Bool, animated: Bool) {
         guard shown != isShown else { return }
-        guard animated, !reduceMotion, Date().timeIntervalSince(opened) > 0.5 else {
+        roomTask?.cancel()
+        roomTask = nil
+        guard animated, Date().timeIntervalSince(opened) > 0.5 else {
             isShown = shown
             hasRoom = shown
+            return
+        }
+        if reduceMotion {
+            // Show or remove the panel immediately without sliding, then resize the page on the next frame
+            // so heavy panel build/teardown does not collide with NavigationSplitView + table column layout.
+            isShown = shown
+            roomTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(20))
+                guard !Task.isCancelled else { return }
+                hasRoom = isShown
+                roomTask = nil
+            }
             return
         }
         if !shown { hasRoom = false }

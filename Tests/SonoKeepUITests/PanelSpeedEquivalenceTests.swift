@@ -311,4 +311,82 @@ final class PanelSpeedEquivalenceTests: XCTestCase {
         XCTAssertFalse(state.hasUnsavedInspectorChanges)
         XCTAssertEqual(state.rightPanel, .queue)
     }
+
+    // MARK: - 2. SlidingSidePanel, RightSidePanelView & StudioBesideThePage Equivalence
+
+    func testStudioBesideThePageDockDecisionMatchesLifecycle() {
+        var wasPresented = false
+        var docked: Bool? = nil
+
+        // Closed -> nil
+        XCTAssertNil(StudioBesideThePage.resolvedDockState(
+            isPresented: false, width: 1400, canDock: true,
+            wasPresented: &wasPresented, currentDocked: &docked
+        ))
+
+        // Opened before width is measured -> nil, then resolves once width arrives
+        XCTAssertNil(StudioBesideThePage.resolvedDockState(
+            isPresented: true, width: 0, canDock: false,
+            wasPresented: &wasPresented, currentDocked: &docked
+        ))
+        XCTAssertEqual(StudioBesideThePage.resolvedDockState(
+            isPresented: true, width: 1400, canDock: true,
+            wasPresented: &wasPresented, currentDocked: &docked
+        ), true)
+
+        // Resizing narrow while still open keeps initial dock decision
+        XCTAssertEqual(StudioBesideThePage.resolvedDockState(
+            isPresented: true, width: 900, canDock: false,
+            wasPresented: &wasPresented, currentDocked: &docked
+        ), true)
+
+        // Closing resets state so reopening in narrow window switches to popover
+        XCTAssertNil(StudioBesideThePage.resolvedDockState(
+            isPresented: false, width: 900, canDock: false,
+            wasPresented: &wasPresented, currentDocked: &docked
+        ))
+        XCTAssertEqual(StudioBesideThePage.resolvedDockState(
+            isPresented: true, width: 900, canDock: false,
+            wasPresented: &wasPresented, currentDocked: &docked
+        ), false)
+    }
+
+    func testSlidingPanelsRestorePageWidthAfterCustomizeAndRightPanelToggles() async throws {
+        let songs = MacRobot.songs(10)
+        let robot = try await MacRobot(tracks: songs) { $0.destination = .allTracks }
+        defer { robot.close() }
+        let state = robot.state
+        await robot.settle(0.6)
+
+        func splitWidth() -> CGFloat {
+            robot.views(NSSplitView.self).map(\.frame.width).max() ?? 0
+        }
+
+        let baselineWidth = splitWidth()
+        XCTAssertGreaterThan(baselineWidth, 500)
+
+        // Open and close right panel, verifying width shrinks and restores cleanly
+        state.setStudioRightPanel(.artworkInspector)
+        let shrunk = await eventually { await robot.settle(0.05); return splitWidth() < baselineWidth - 200 }
+        XCTAssertTrue(shrunk)
+
+        // Switch pane while open keeps panel width stable
+        let inspectorWidth = splitWidth()
+        state.setStudioRightPanel(.queue)
+        await robot.settle(0.3)
+        XCTAssertEqual(splitWidth(), inspectorWidth, accuracy: 2)
+
+        // Close right panel restores exact baseline width
+        state.setStudioRightPanel(.none)
+        let restored = await eventually { await robot.settle(0.05); return abs(splitWidth() - baselineWidth) <= 2 }
+        XCTAssertTrue(restored)
+
+        // Open and close Customisation Studio restores baseline width cleanly
+        state.studioPresented = true
+        await robot.settle(0.3)
+        state.studioPresented = false
+        let studioRestored = await eventually { await robot.settle(0.05); return abs(splitWidth() - baselineWidth) <= 2 }
+        XCTAssertTrue(studioRestored)
+        XCTAssertFalse(state.studioPresented)
+    }
 }

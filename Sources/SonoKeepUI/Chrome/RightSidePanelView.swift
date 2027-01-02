@@ -14,12 +14,19 @@ public struct RightSidePanelView: View {
     @State private var dropInsertTarget: (slotIndex: Int, tabIndex: Int)?
     @State private var isResizeCursorPushed: Bool = false
     /// What it showed last, for the moment in which it slides out.
-    @State private var lastSlots: [StudioRightPanelSlot] = []
+    /// Stored in a reference box so updating it on pane switches never triggers a redundant second render pass.
+    private final class LastSlotsBox {
+        var slots: [StudioRightPanelSlot] = []
+    }
+    @State private var lastSlots = LastSlotsBox()
     public init() {}
 
     public var body: some View {
         let w = appState.studioWorkspace
-        let slots = w.rightPanelSlots.isEmpty ? lastSlots : w.rightPanelSlots
+        if !w.rightPanelSlots.isEmpty {
+            lastSlots.slots = w.rightPanelSlots
+        }
+        let slots = w.rightPanelSlots.isEmpty ? lastSlots.slots : w.rightPanelSlots
         GeometryReader { geo in
             let height = max(1, geo.size.height - 7)
             let fraction = min(0.75, max(0.25, w.rightPanelSplitFraction + drag / height))
@@ -65,9 +72,6 @@ public struct RightSidePanelView: View {
                 }
             }
         }.background(palette.background)
-        .onChange(of: w.rightPanelSlots, initial: true) { _, shown in
-            if !shown.isEmpty { lastSlots = shown }
-        }
     }
 
     private func pane(_ slot: StudioRightPanelSlot, index: Int) -> some View {
