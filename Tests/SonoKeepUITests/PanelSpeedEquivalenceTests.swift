@@ -389,4 +389,62 @@ final class PanelSpeedEquivalenceTests: XCTestCase {
         XCTAssertTrue(studioRestored)
         XCTAssertFalse(state.studioPresented)
     }
+
+    // MARK: - 3. CommandPaletteView Equivalence
+
+    func testCommandPaletteCandidatesMatchAcrossRepeatedOpensAndContextChanges() {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let song = Track(filePath: "/music/test.flac", format: .flac, title: "Test Song", artists: ["Tester"])
+        state.allTracks = [song]
+        state.tracksByID = [song.id: song]
+
+        // Repeated builds with cached localized strings produce byte-for-byte equal candidate lists
+        let firstBuild = CommandPaletteView.candidateItemsForTesting(in: state)
+        let secondBuild = CommandPaletteView.candidateItemsForTesting(in: state)
+        XCTAssertEqual(firstBuild, secondBuild)
+        XCTAssertFalse(firstBuild.contains { $0.id == "cmd-spectrogram" })
+
+        // Selecting via selectedTrackIDs enables selection-scoped commands without forcing full selectedTracks resolution
+        state.selectedTrackIDs = [song.id]
+        let withSelection = CommandPaletteView.candidateItemsForTesting(in: state)
+        XCTAssertTrue(withSelection.contains { $0.id == "cmd-spectrogram" })
+        XCTAssertTrue(withSelection.contains { $0.id == "cmd-copy-track-info" })
+        XCTAssertTrue(withSelection.contains { $0.id == "cmd-open-lyrics-sync-studio" })
+
+        // Destination-scoped items appear only on their destinations
+        state.destination = .inbox
+        XCTAssertTrue(CommandPaletteView.candidateItemsForTesting(in: state).contains { $0.id == "inbox-file-into-library" })
+        state.destination = .duplicateFinder
+        let dupItems = CommandPaletteView.candidateItemsForTesting(in: state)
+        XCTAssertTrue(dupItems.contains { $0.id == "dup-keep-copy" })
+        XCTAssertTrue(dupItems.contains { $0.id == "dup-trash-others" })
+        XCTAssertFalse(dupItems.contains { $0.id == "inbox-file-into-library" })
+        state.destination = .radio
+        XCTAssertTrue(CommandPaletteView.candidateItemsForTesting(in: state).contains { $0.id == "radio-not-this" })
+
+        // Playing track adds playback transport commands
+        state.currentTrack = song
+        let withCurrent = CommandPaletteView.candidateItemsForTesting(in: state)
+        XCTAssertTrue(withCurrent.contains { $0.id == "cmd-next" })
+        XCTAssertTrue(withCurrent.contains { $0.id == "act-reveal-current" })
+    }
+
+    func testCommandPaletteDeferredLoadAcceptsTypingAndExecutesCommand() async throws {
+        let songs = MacRobot.songs(10)
+        let robot = try await MacRobot(tracks: songs) { $0.destination = .allTracks }
+        defer { robot.close() }
+        await robot.show()
+        await robot.settle(0.4)
+
+        robot.state.isCommandPalettePresented = true
+        await robot.settle(0.4)
+        await robot.type("Equalizer & Effects")
+        await robot.settle(0.2)
+        await robot.press("return")
+        let navigated = await eventually {
+            await robot.settle(0.05)
+            return !robot.state.isCommandPalettePresented && robot.state.destination == .eqAndDSP
+        }
+        XCTAssertTrue(navigated, "Command Palette must filter and execute commands after deferred load")
+    }
 }
