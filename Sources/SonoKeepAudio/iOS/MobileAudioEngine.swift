@@ -1857,8 +1857,20 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private nonisolated let wantedSong = CompatAtomicUInt64(0)
     /// Goes up whenever another song, or none, is to follow the playing one. A jump inside the song doesn't change it.
     private nonisolated let wantedNextSong = CompatAtomicUInt64(0)
+    /// Request number of the next song currently opening on `preloadQueue`, or `0` when none is opening.
+    private nonisolated let preloadTargetRequest = CompatAtomicUInt64(0)
+    /// Request number last finished (installed, cleared, or failed) on `preloadQueue`.
+    private nonisolated let preloadFinishedRequest = CompatAtomicUInt64(0)
+    /// Mirrors `requestedNextSong != nil` for `decodeQueue` priming checks without hopping to `@MainActor`.
+    private nonisolated let hasRequestedNextSong = CompatAtomicBool(false)
+    private nonisolated var isPreloadInFlight: Bool {
+        let target = preloadTargetRequest.load(ordering: .acquiring)
+        return target != 0 && preloadFinishedRequest.load(ordering: .acquiring) != target
+    }
     /// The song asked for last to follow the one that is heard. A jump back can find another one in the decoder, or none.
-    private var requestedNextSong: Track?
+    private var requestedNextSong: Track? {
+        didSet { hasRequestedNextSong.store(requestedNextSong != nil, ordering: .releasing) }
+    }
     private var pendingSeekTargetSeconds: Double = 0.0
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -2206,6 +2218,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         decodeCancelGeneration.store(gen, ordering: .releasing)
         self.wantedSong.store(gen, ordering: .releasing)
         changeWantedNextSong()
+        clearPreloadInFlight()
         requestedNextSong = privateAudition ? nil : nextTrack
         signalDecodeWake()
 
@@ -2458,13 +2471,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                 }
                             }
                         }
-                        if result.reachedEOF {
+                        let waitingForNext = result.reachedEOF
+                            && !privateAudition
+                            && armedLoopStart == nil
+                            && self.hasRequestedNextSong.load(ordering: .acquiring)
+                        if result.reachedEOF && !waitingForNext {
                             Self.writeRest(of: self.decodeSpeedDSP, to: ctx.ringBuffer)
                             ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                         }
 
                         continuation.resume(returning: (
-                            stream: stream, format: decoder.format, primedEOF: result.reachedEOF, effectiveStartOffset: effectiveStart
+                            stream: stream, format: decoder.format, primedEOF: result.reachedEOF && !waitingForNext, effectiveStartOffset: effectiveStart
                         ))
                     } catch {
                         continuation.resume(throwing: error)
@@ -2578,15 +2595,16 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             onProgressUpdated?(soughtSeconds ?? opened.effectiveStartOffset, currentTrackDuration)
         }
 
-        // Continue filling bounded ring buffer on background decode queue
-        if !opened.primedEOF {
-            startBackgroundDecodeLoop(generation: gen, stream: opened.stream, context: ctx)
-        }
-
-        // Preload next track AFTER first audio frames are already live (skipped during private audition or armed practice loop)
+        // Preload next track AFTER first audio frames are already live (skipped during private audition or armed practice loop).
+        // Start this before the background decode loop so a short track or start near EOF sees the preload in flight.
         // The queue may have changed while the song was opened.
         if !privateAudition, armedPracticeLoop == nil, let next = songToFollow {
             preloadNextTrack(next)
+        }
+
+        // Continue filling bounded ring buffer on background decode queue
+        if !opened.primedEOF || isPreloadInFlight {
+            startBackgroundDecodeLoop(generation: gen, stream: opened.stream, context: ctx)
         }
         if let soughtSeconds { seek(to: soughtSeconds) }
         if let changedRate = outputRateWhileOpening {
@@ -2703,6 +2721,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
         wantedSong.store(currentGeneration, ordering: .releasing)
         changeWantedNextSong()
+        clearPreloadInFlight()
         openingGeneration = nil
         seekWhileOpening = nil
         signalDecodeWake()
@@ -2901,7 +2920,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         }
                     }
                 }
-                if res.reachedEOF {
+                let waitingForNext = res.reachedEOF
+                    && self.hasRequestedNextSong.load(ordering: .acquiring)
+                    && (self.isPreloadInFlight || stream.isNextSongOutdated || stream.preloadedNextTrack != nil)
+                if res.reachedEOF && !waitingForNext {
                     Self.writeRest(of: self.decodeSpeedDSP, to: ctx.ringBuffer)
                     ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                 }
@@ -2936,7 +2958,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
                     // Changes of the queue wait while two songs are mixed, and a repeat that was read ahead is gone now.
                     if stream.isNextSongOutdated, stream.currentTrack.id == track.id { self.preloadNextTrack(self.songToFollow) }
-                    if !res.reachedEOF {
+                    if !res.reachedEOF || waitingForNext || self.isPreloadInFlight {
                         self.startBackgroundDecodeLoop(generation: gen, stream: stream, context: ctx)
                     }
                 }
@@ -3022,22 +3044,47 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         return next
     }
 
+    private func clearPreloadInFlight() {
+        preloadTargetRequest.store(0, ordering: .releasing)
+        signalDecodeWake()
+    }
+
     /// Pre-opens `track` on the dedicated background preload queue so the active stream
     /// transitions gaplessly without ever contending with the active PCM decode loop.
     public func preloadNextTrack(_ track: Track?) {
+        preloadNextTrack(track, triesAgain: true)
+    }
+
+    /// - Parameter triesAgain: a song that could not be opened is asked for once more. Its file may have been away
+    ///   only for that moment, and nobody else would ask for it before the playing song is over.
+    private func preloadNextTrack(_ track: Track?, triesAgain: Bool) {
         requestedNextSong = track
-        guard let stream = activeStreamBox.current() else { return }
+        if isOpeningSong {
+            // Do not open on the dying stream; `playInternal` preloads `songToFollow` onto the new stream once open.
+            changeWantedNextSong()
+            clearPreloadInFlight()
+            return
+        }
+        guard let stream = activeStreamBox.current() else {
+            clearPreloadInFlight()
+            return
+        }
         let request = changeWantedNextSong()
+        let wantedNextSong = self.wantedNextSong
 
         if isPrivateAuditionActive || armedPracticeLoop != nil {
+            clearPreloadInFlight()
             preloadQueue.async {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
             }
             return
         }
 
         guard let track else {
+            clearPreloadInFlight()
             preloadQueue.async {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
             }
             return
@@ -3046,20 +3093,33 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         // Refuse unsupported next tracks cleanly without aborting current track playback
         let isNextSupported = Self.validateFormatWithoutReading(for: track).isSupported
         guard isNextSupported else {
+            clearPreloadInFlight()
             preloadQueue.async {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
             }
             return
         }
 
-        let wantedNextSong = self.wantedNextSong
+        preloadTargetRequest.store(request, ordering: .releasing)
+        let preloadTarget = self.preloadTargetRequest
+        let preloadFinished = self.preloadFinishedRequest
         let preloadGen = self.preloadGeneration
         let wakeCondition = self.decodeWakeCondition
         let currentTrackForTransition = self.currentTrack
         let transitionConfig = self.transitionIntelligenceSettings
         stream.chooseCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
         let accessResolver = self.securityScopedAccessResolver
-        preloadQueue.async {
+        preloadQueue.async { [weak self] in
+            var installed = false
+            defer {
+                preloadFinished.store(request, ordering: .releasing)
+                if installed || preloadTarget.load(ordering: .acquiring) == request {
+                    wakeCondition.lock()
+                    wakeCondition.broadcast()
+                    wakeCondition.unlock()
+                }
+            }
             guard wantedNextSong.load(ordering: .acquiring) == request else { return }
             let nextAccessLease = accessResolver?(track.filePath)
             var leaseTransferredToStream = false
@@ -3070,6 +3130,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
             let url = URL(fileURLWithPath: track.filePath)
             guard Self.validateFormat(at: url, trackFormat: track.format).isSupported else {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
                 return
             }
@@ -3133,13 +3194,21 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     nextAccessRelease: nextAccessLease
                 )
                 leaseTransferredToStream = true
+                installed = true
                 let nextPreload = preloadGen.load(ordering: .acquiring) &+ 1
                 preloadGen.store(nextPreload, ordering: .releasing)
-                wakeCondition.lock()
-                wakeCondition.broadcast()
-                wakeCondition.unlock()
             } catch {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
+                guard triesAgain else { return }
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    // Another song, a stop or a practice loop came meanwhile.
+                    guard let self,
+                          self.wantedNextSong.load(ordering: .acquiring) == request,
+                          self.activeStreamBox.current() === stream else { return }
+                    self.preloadNextTrack(self.songToFollow, triesAgain: false)
+                }
             }
         }
     }
@@ -3252,9 +3321,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         practicePassIndex = 0
         effectivePracticeRatios = try RehearsalMath.ratios(for: practiceController.drive)
         livePracticeBox.update(session: practiceController.session, bypassed: false, bumpRevision: true)
-        changeWantedNextSong()
+        let request = changeWantedNextSong()
+        clearPreloadInFlight()
         if let stream = activeStreamBox.current() {
             stream.clearPreloadedNext()
+            let wantedNextSong = self.wantedNextSong
+            preloadQueue.async {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
+                stream.clearPreloadedNext()
+            }
             stream.updateCrossfade(enabled: false, durationSeconds: crossfadeDurationSeconds)
             stream.setLoopRange(startSeconds: loop.startSeconds, endSeconds: loop.endSeconds)
             seek(to: loop.startSeconds)
@@ -3269,6 +3344,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
             if currentTrack != nil {
                 decodeAgainFromHere()
+            }
+            if !isPrivateAuditionActive, armedPracticeLoop == nil, let next = songToFollow {
+                preloadNextTrack(next)
             }
         }
         refreshFormatSnapshotDSPStages()
@@ -3286,6 +3364,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
             if currentTrack != nil {
                 decodeAgainFromHere()
+            }
+            if !isPrivateAuditionActive, armedPracticeLoop == nil, let next = songToFollow {
+                preloadNextTrack(next)
             }
         }
         refreshFormatSnapshotDSPStages()
@@ -3674,6 +3755,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let loopActive = decodeLoopActive
         let cancelGen = decodeCancelGeneration
         let preloadGen = preloadGeneration
+        let preloadTarget = preloadTargetRequest
+        let preloadFinished = preloadFinishedRequest
         let wakeCount = decodeLoopWakeCount
         let wakeCondition = decodeWakeCondition
         let rgBox = liveRGBox
@@ -3937,16 +4020,27 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
                     if result.reachedEOF {
                         // The next song may still be opening, and after one shorter than the buffer it is only named once
-                        // that one is heard. As long as there is sound left it can follow without a gap.
-                        if context.ringBuffer.availableToRead > Int(outRate * 0.2) {
+                        // that one is heard. As long as there is sound left (or paused while a preload is in flight) it can
+                        // follow without a gap.
+                        let isPlaying = context.isPlayingFlag.load(ordering: .acquiring)
+                        let targetReq = preloadTarget.load(ordering: .acquiring)
+                        let preloadBusy = targetReq != 0 && preloadFinished.load(ordering: .acquiring) != targetReq
+                        let waitForBuffer = context.ringBuffer.availableToRead > Int(outRate * 0.2)
+                        let waitForPreload = preloadBusy && (!isPlaying || context.ringBuffer.availableToRead > Int(outRate * 0.02))
+                        if waitForBuffer || waitForPreload {
                             wakeCondition.lock()
                             if cancelGen.load(ordering: .acquiring) == generation {
                                 if context.isPlayingFlag.load(ordering: .acquiring) {
-                                    _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                                    _ = wakeCondition.wait(until: Date().addingTimeInterval(waitForPreload ? 0.01 : 0.05))
                                     wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
-                                } else if preloadGen.load(ordering: .acquiring) == observedPreloadGen {
-                                    wakeCondition.wait()
-                                    wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
+                                } else {
+                                    let nowTarget = preloadTarget.load(ordering: .acquiring)
+                                    let stillBusy = nowTarget != 0 && preloadFinished.load(ordering: .acquiring) != nowTarget
+                                    if preloadGen.load(ordering: .acquiring) == observedPreloadGen,
+                                       (waitForBuffer || stillBusy) {
+                                        wakeCondition.wait()
+                                        wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
+                                    }
                                 }
                             }
                             wakeCondition.unlock()

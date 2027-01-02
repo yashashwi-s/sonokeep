@@ -200,6 +200,153 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertTrue(isTwoNext)
     }
 
+    /// Starting near the end of a song primes all remaining frames before `preloadNextTrack` finishes.
+    /// The decode loop must stay alive and splice the next song gaplessly once it opens.
+    @MainActor
+    func testNextSongStillFollowsWhenPlayStartsNearTrackEnd() async throws {
+        let one = try writeSong("One", seconds: 20), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(two)
+        try await engine.play(track: one, nextTrack: two, startAtSeconds: 19.96, startPaused: true)
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        XCTAssertEqual(engine.renderContext?.decoderFinishedFlag.load(ordering: .acquiring), false)
+        gate.letGo(two)
+        let promoted = await eventually { engine.decoderStream?.currentTrack.id == two.id }
+        XCTAssertTrue(promoted, "Next song must splice gaplessly instead of ending on primed EOF")
+        XCTAssertEqual(engine.renderContext?.decoderFinishedFlag.load(ordering: .acquiring), false)
+    }
+
+    /// Seeking into the last few milliseconds while the next song is still opening must not mark EOF and abandon it.
+    @MainActor
+    func testNextSongStillFollowsWhenSeekingNearEndWhilePreloadOpens() async throws {
+        let one = try writeSong("One", seconds: 20), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(two)
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        var landed = false
+        engine.onProgressUpdated = { seconds, _ in if seconds > 19.9 { landed = true } }
+        engine.seek(to: 19.98)
+        let isThere = await eventually { landed }
+        XCTAssertTrue(isThere)
+        XCTAssertEqual(engine.renderContext?.decoderFinishedFlag.load(ordering: .acquiring), false)
+        gate.letGo(two)
+        let promoted = await eventually { engine.decoderStream?.currentTrack.id == two.id }
+        XCTAssertTrue(promoted, "Next song must splice gaplessly after seeking near EOF while opening")
+        XCTAssertEqual(engine.renderContext?.decoderFinishedFlag.load(ordering: .acquiring), false)
+    }
+
+    /// Paused with less than 0.2 s left while the next song is still opening: the decode loop must wait for the preload.
+    @MainActor
+    func testNextSongStillFollowsWhenPausedWithShortBufferRemainingWhilePreloadOpens() async throws {
+        let one = try writeSong("One", seconds: 20), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(two)
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        var landed = false
+        engine.onProgressUpdated = { seconds, _ in if seconds > 19.8 { landed = true } }
+        engine.seek(to: 19.85)
+        let isThere = await eventually { landed }
+        XCTAssertTrue(isThere)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(engine.renderContext?.decoderFinishedFlag.load(ordering: .acquiring), false)
+        gate.letGo(two)
+        let promoted = await eventually { engine.decoderStream?.currentTrack.id == two.id }
+        XCTAssertTrue(promoted, "Decode loop must stay alive while paused with an in-flight preload")
+    }
+
+    /// Changing the next song while a new primary track is opening must not open it on the dying previous stream.
+    @MainActor
+    func testPreloadChangedWhileOpeningNewSongDoesNotOpenOnOldStream() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two"), three = try writeSong("Three"), four = try writeSong("Four")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one, startPaused: true)
+        gate.hold(two)
+        let opening = Task { @MainActor in try await engine.play(track: two, nextTrack: three, startPaused: true) }
+        let isOpeningTwo = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpeningTwo)
+        engine.preloadNextTrack(four)
+        gate.letGo(two)
+        try await opening.value
+        let isReady = await eventually { engine.decoderStream?.preloadedNextTrack?.id == four.id }
+        XCTAssertTrue(isReady)
+        XCTAssertEqual(gate.opened.filter { $0 == four.filePath }.count, 1)
+        XCTAssertFalse(gate.opened.contains(three.filePath))
+    }
+
+    /// An overtaken preload that fails to open must not clear a next song that is already preloaded.
+    @MainActor
+    func testOvertakenFailingPreloadDoesNotWipeAlreadyPreloadedSong() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two"), missing = try writeSong("Missing")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isTwoReady = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isTwoReady)
+        try FileManager.default.removeItem(atPath: missing.filePath)
+        gate.hold(missing)
+        engine.preloadNextTrack(missing)
+        let isOpeningMissing = await eventually { gate.opened.contains(missing.filePath) }
+        XCTAssertTrue(isOpeningMissing)
+        gate.hold(two)
+        engine.preloadNextTrack(two)
+        gate.letGo(missing)
+        let isTwoReopening = await eventually { gate.opened.filter { $0 == two.filePath }.count == 2 }
+        XCTAssertTrue(isTwoReopening)
+        XCTAssertEqual(engine.decoderStream?.preloadedNextTrack?.id, two.id, "Overtaken failing preload must not clear the stream")
+        gate.letGo(two)
+    }
+
+    /// Disarming a practice loop must restore the preloaded next song without needing a separate queue change.
+    @MainActor
+    func testDisarmingPracticeLoopPreloadsNextSongAgain() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let engine = makeEngine(Gate())
+        defer { engine.stop() }
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isReady = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReady)
+        let loop = TrackPracticeLoop(trackID: one.id, trackPath: one.filePath, name: "Solo", startSeconds: 2, endSeconds: 6)
+        try await engine.arm(loop: loop, plan: nil)
+        XCTAssertNil(engine.decoderStream?.preloadedNextTrack)
+        await engine.disarm()
+        let isReadyAgain = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReadyAgain)
+    }
+
+    /// The file of the next song is moved in the moment it is being opened. It is asked for again at its new place.
+    @MainActor
+    func testANextSongThatIsMovedWhileItOpensStillFollows() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let newPath = folder.appendingPathComponent("Two moved.wav").path
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(two)
+        try await engine.play(track: one, nextTrack: two)
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        try FileManager.default.moveItem(atPath: two.filePath, toPath: newPath)
+        engine.songFileDidMove(from: two.filePath, to: newPath)
+        gate.letGo(two)
+        let isReady = await eventually { engine.decoderStream?.preloadedNextTrack?.filePath == newPath }
+        XCTAssertTrue(isReady)
+        XCTAssertEqual(gate.opened, [one.filePath, two.filePath, newPath], "It is asked for once more, not again and again")
+    }
+
     /// Skipping 15 seconds ahead shortly before the end lands on the last moment, where the next song already begins.
     @MainActor
     func testJumpingToTheLastMomentShowsTheNextSong() async throws {
