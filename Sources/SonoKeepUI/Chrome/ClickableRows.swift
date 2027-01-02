@@ -34,16 +34,22 @@ struct RowPicker<Value: Hashable, Content: View>: View {
             }
             .accessibilityElement(children: .contain)
         } else {
+            let all = AnyView(choices)
             Picker(selection: selection) { content() } label: { name }
                 .accessibilityLabel(title)
+                .transformAnchorPreference(key: RowMenuKey.self, value: .bounds) { $0 = RowMenu(box: $1, choices: all) }
         }
+    }
+
+    private var choices: some View {
+        Picker(selection: selection) { content() } label: { EmptyView() }
+            .pickerStyle(.inline)
+            .labelsHidden()
     }
 
     private var name: some View {
         Menu {
-            Picker(selection: selection) { content() } label: { EmptyView() }
-                .pickerStyle(.inline)
-                .labelsHidden()
+            choices
         } label: {
             title.contentShape(Rectangle())
         }
@@ -53,6 +59,37 @@ struct RowPicker<Value: Hashable, Content: View>: View {
         // The box is the control for the keyboard and for VoiceOver. This is only more room for the pointer.
         .focusable(false)
         .accessibilityHidden(fillsTheWidth)
+    }
+}
+
+/// The menu of a row, handed up to the row, which has the name and the explanation.
+struct RowMenu {
+    let box: Anchor<CGRect>
+    let choices: AnyView
+}
+
+struct RowMenuKey: PreferenceKey {
+    static var defaultValue: RowMenu? { nil }
+    static func reduce(value: inout RowMenu?, nextValue: () -> RowMenu?) { value = value ?? nextValue() }
+}
+
+extension View {
+    /// Everything left of a pop-up menu opens it. Switches are left out: a stray click must not change a setting.
+    func opensItsMenuAnywhere() -> some View {
+        overlayPreferenceValue(RowMenuKey.self) { menu in
+            if let menu {
+                GeometryReader { place in
+                    Menu { menu.choices } label: { Color.clear.contentShape(Rectangle()) }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                        .menuIndicator(.hidden)
+                        .focusable(false)
+                        .frame(width: max(0, place[menu.box].minX - 4), height: place.size.height)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .transformPreference(RowMenuKey.self) { $0 = nil }
     }
 }
 

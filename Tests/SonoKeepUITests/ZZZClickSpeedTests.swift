@@ -225,6 +225,9 @@ final class ZZZClickSpeedTests: XCTestCase {
                 guard let again = slow.popLast() else { return }
                 if again.longest < first.longest { slow[slow.count - 1] = (name, again.longest, again.work) }
             }
+            // The second look at a page may have ended somewhere else. What follows is about the song list.
+            state.destination = .allTracks
+            await robot.settle(1)
             await measure("sort artist") { state.sortSpec = TrackSortSpec(field: "artist", ascending: true) }
             await measure("sort title") { state.sortSpec = TrackSortSpec(field: "title", ascending: true) }
             await measure("search") { state.searchQuery = "track 0012" }

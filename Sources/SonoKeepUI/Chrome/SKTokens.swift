@@ -876,7 +876,7 @@ extension View {
     /// Segments as wide as their words. Where the row has no room for them, a pop-up menu, so that no word is cut off in any language.
     func segmentsOrMenu() -> some View {
         ViewThatFits(in: .horizontal) {
-            segmentedSwitch().labelsHidden().fixedSize()
+            segmentedSwitch().labelsHidden().fixedSize().transformPreference(RowMenuKey.self) { $0 = nil }
             pickerStyle(.menu).labelsHidden().fixedSize()
         }
     }

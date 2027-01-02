@@ -26,9 +26,18 @@ final class ClickableRowsTests: XCTestCase {
                     .frame(width: 300, height: 60, alignment: .topLeading)
                 HalfStarRatingControl(rating: model.rating, starSize: 9) { [model] in model.rating = $0 }
                     .frame(width: 300, height: 30, alignment: .leading)
+                SettingsRow(label: "Crossfade", subtitle: "Mixes two songs.") {
+                    RowPicker("Crossfade", selection: $model.choice) {
+                        Text(verbatim: "Short").tag("None")
+                        Text(verbatim: "Long").tag("Keyline")
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                .frame(width: 300, height: 60)
             }
             .disclosureGroupStyle(WholeRowDisclosureStyle())
-            .frame(width: 300, height: 120, alignment: .topLeading)
+            .frame(width: 300, height: 180, alignment: .topLeading)
         }
     }
 
@@ -59,7 +68,7 @@ final class ClickableRowsTests: XCTestCase {
 
     func testWordsReactLikeTheControlBesideThem() async throws {
         let model = Model()
-        let window = window(Rows(model: model), size: NSSize(width: 300, height: 120))
+        let window = window(Rows(model: model), size: NSSize(width: 300, height: 180))
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(300))
 
@@ -74,6 +83,14 @@ final class ClickableRowsTests: XCTestCase {
         defer { NotificationCenter.default.removeObserver(token) }
         await click(30, fromTop: 15, in: window)
         XCTAssertEqual(opened, ["None", "Keyline"], "a click on the name of a menu does not open it")
+        for (x, y) in [(CGFloat(30), CGFloat(142)), (60, 160), (150, 150)] {
+            opened = []
+            await click(x, fromTop: y, in: window)
+            XCTAssertEqual(opened, ["Short", "Long"], "a click at \(x), \(y) in a row of Settings does not open its menu")
+        }
+        opened = []
+        await click(262, fromTop: 150, in: window)
+        XCTAssertEqual(opened, ["Short", "Long"], "the box itself does not open its menu any more")
 
         await click(90, fromTop: 38, in: window)
         XCTAssertTrue(model.isOpen, "a click on the heading does not open the section")

@@ -371,6 +371,7 @@ internal struct SettingsRow<Control: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .opensItsMenuAnywhere()
     }
 }
 
