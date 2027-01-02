@@ -445,7 +445,7 @@ public enum ID3TagCodec {
                 if majorVersion == 4 {
                     frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
-                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                    frameSize = resolveID3v23FrameSize(in: body, headerOffset: offset)
                 }
                 frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
                 offset += 10
@@ -789,7 +789,7 @@ public enum ID3TagCodec {
                 if majorVersion == 4 {
                     frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
-                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                    frameSize = resolveID3v23FrameSize(in: body, headerOffset: offset)
                 }
                 frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
                 offset += 10
@@ -1992,6 +1992,31 @@ public enum ID3TagCodec {
         return syncSz
     }
 
+    /// Resolves an ID3v2.3 frame size field, preferring the spec plain UInt32BE size while recovering when
+    /// a buggy tagger wrote a synchsafe size >= 128 bytes instead.
+    private static func resolveID3v23FrameSize(in body: Data, headerOffset offset: Int) -> Int {
+        let rawU32 = readUInt32BE(body, at: offset + 4)
+        let rawSz = Int(rawU32)
+        if (rawU32 & 0x8080_8080) != 0 {
+            return rawSz
+        }
+        let syncSz = Int(readSyncsafe32(body, at: offset + 4))
+        guard rawSz != syncSz else {
+            return rawSz
+        }
+        let remaining = body.count - (offset + 10)
+        guard remaining >= 0 else {
+            return rawSz
+        }
+        if rawSz <= remaining && isValidID3v24FrameBoundary(in: body, at: offset + 10 + rawSz) {
+            return rawSz
+        }
+        if syncSz <= remaining && isValidID3v24FrameBoundary(in: body, at: offset + 10 + syncSz) {
+            return syncSz
+        }
+        return rawSz
+    }
+
     private static func mapV22FrameID(_ id3: String) -> String {
         switch id3 {
         case "TT2": return "TIT2"
@@ -2604,7 +2629,7 @@ public enum ID3TagCodec {
                 if majorVersion == 4 {
                     frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
-                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                    frameSize = resolveID3v23FrameSize(in: body, headerOffset: offset)
                 }
                 frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
                 offset += 10

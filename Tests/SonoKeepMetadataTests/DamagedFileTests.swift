@@ -423,6 +423,44 @@ final class DamagedFileTests: XCTestCase {
         XCTAssertEqual(t3.bitrateKbps, 128)
     }
 
+    /// Buggy Windows taggers sometimes write synchsafe frame sizes >= 128 bytes inside ID3v2.3 tags.
+    func testID3v23SynchsafeFrameSizesAreRecovered() throws {
+        func syncsafe(_ v: Int) -> [UInt8] {
+            [UInt8((v >> 21) & 0x7F), UInt8((v >> 14) & 0x7F), UInt8((v >> 7) & 0x7F), UInt8(v & 0x7F)]
+        }
+        func syncFrame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), syncsafe(payload.count), [0, 0], payload)
+        }
+        let longComment = "Synchsafe in v2.3 " + String(repeating: "B", count: 280)
+        let frames = joined(
+            syncFrame("TIT2", joined([0], Array("Title".utf8))),
+            syncFrame("COMM", joined([0], Array("eng".utf8), [0], Array(longComment.utf8))),
+            syncFrame("TPE1", joined([0], Array("Artist".utf8))),
+            syncFrame("TALB", joined([0], Array("Album".utf8)))
+        )
+        let padding = [UInt8](repeating: 0, count: 32)
+        var file = joined(Array("ID3".utf8), [3, 0, 0], syncsafe(frames.count + padding.count), frames, padding)
+        for _ in 0..<20 { file += joined([0xFF, 0xFB, 0x90, 0x64], [UInt8](repeating: 0, count: 413)) }
+        let url = tempDir.appendingPathComponent("v23-syncsafe.mp3")
+        try Data(file).write(to: url)
+
+        var (track, _) = try MetadataIO.readTrack(at: url)
+        XCTAssertEqual(track.title, "Title")
+        XCTAssertEqual(track.artists, ["Artist"])
+        XCTAssertEqual(track.album, "Album")
+        XCTAssertEqual(track.comment, longComment)
+
+        track.title = "Edited"
+        let rewritten = try MetadataIO.serializeUpdatedFile(
+            originalData: Data(file), fileExtension: "mp3", track: track, artworks: []
+        )
+        let (reread, _) = try MetadataIO.readTrack(data: rewritten, at: url)
+        XCTAssertEqual(reread.title, "Edited")
+        XCTAssertEqual(reread.artists, ["Artist"])
+        XCTAssertEqual(reread.album, "Album")
+        XCTAssertEqual(reread.comment, longComment)
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
