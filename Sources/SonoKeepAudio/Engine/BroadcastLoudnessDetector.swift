@@ -498,6 +498,13 @@ public struct BroadcastLoudnessDetector: Sendable {
         for i in extraChannels.indices { extraChannels[i].truePeak.resetPeak() }
     }
 
+    /// At the end of a file: reads the peaks around its last samples too, which the filter still holds back.
+    public mutating func finishTruePeaks() {
+        truePeakLeft.finish()
+        truePeakRight.finish()
+        for i in extraChannels.indices { extraChannels[i].truePeak.finish() }
+    }
+
     /// Clears transient filter, FIR, and sliding 100 ms window buffers (e.g. on seek) while preserving
     /// integrated LUFS, LRA, and held true peaks.
     public mutating func flushTransientState() {
