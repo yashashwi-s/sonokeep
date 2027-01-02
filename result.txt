@@ -1,0 +1,13 @@
+mac: build success, tests cancelled
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/InlineEditKeepsRowsAndSongsTogetherTests.swift:94: error: -[SonoKeepUITests.InlineEditKeepsRowsAndSongsTogetherTests testSavingAnEditAfterTheListChangedRedrawsTheTableAndKeepsTheSelectedSong] : XCTAssertTrue failed - Row 0 stands for the new song but shows []
+zprobe: error: click change equalizer preset: median 111 ms, worst 115 ms
+zprobe: error: click equalizer on/off: median 91 ms, worst 179 ms
+zprobe: error: click idle pass: median 0 ms, worst 1 ms
+zprobe: error: click open equalizer popover: median 164 ms, worst 206 ms
+zprobe: error: click play another song: median 71 ms, worst 81 ms
+zprobe: error: click select everything: median 77 ms, worst 104 ms
+zprobe: error: click show new ratings on 3,000 songs: median 156 ms, worst 171 ms
+zprobe: error: click volume step: median 81 ms, worst 91 ms
+zprobe: error: scroll bars at 1000.0: ["201-218", "983-1000", "983-1000", "722-739"]
+zprobe: error: scroll bars at 1200.0: ["201-218", "1183-1200", "1183-1200", "855-872"]
+zprobe: error: scroll bars at 900.0: ["201-218", "883-900", "883-900", "655-672"]
