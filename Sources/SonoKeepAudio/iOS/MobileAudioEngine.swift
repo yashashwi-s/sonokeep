@@ -4073,7 +4073,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         let targetReq = preloadTarget.load(ordering: .acquiring)
                         let preloadBusy = targetReq != 0 && preloadFinished.load(ordering: .acquiring) != targetReq
                         let waitForBuffer = context.ringBuffer.availableToRead > Int(outRate * 0.2)
-                        let waitForPreload = preloadBusy && (!isPlaying || context.ringBuffer.availableToRead > Int(outRate * 0.02))
+                        // At another speed the time-scaler still holds about 70 ms, which have to follow before the sound
+                        // runs out. With the screen off the device asks for that much at once.
+                        let shortest = speedDSP.bufferedInputFrameCount > 0 ? 0.2 : 0.02
+                        let waitForPreload = preloadBusy && (!isPlaying || context.ringBuffer.availableToRead > Int(outRate * shortest))
                         if waitForBuffer || waitForPreload {
                             wakeCondition.lock()
                             if cancelGen.load(ordering: .acquiring) == generation {

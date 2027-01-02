@@ -266,6 +266,36 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertTrue(promoted, "Decode loop must stay alive while paused with an in-flight preload")
     }
 
+    /// At another speed the last 70 ms are still in the time-scaler. They must be in the buffer before the sound runs out,
+    /// also when the next song takes long to open.
+    @MainActor
+    func testTheEndOfASongAtAnotherSpeedDoesNotComeTooLate() async throws {
+        let one = try writeSong("One", seconds: 20), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(two)
+        defer { gate.letGo(two) }
+        engine.setPlaybackRate(1.25, preservePitch: true)
+        try await engine.play(track: one, nextTrack: two, startAtSeconds: 19, startPaused: true)
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        let context = try XCTUnwrap(engine.renderContext)
+        context.isPlayingFlag.store(true, ordering: .releasing)
+        var left = [Float](repeating: 0, count: 1_024)
+        var right = left
+        let isComplete = await eventually {
+            if context.decoderFinishedFlag.load(ordering: .acquiring) { return true }
+            while context.ringBuffer.availableToRead > 7_200 {
+                _ = context.render(left: &left, right: &right, frameCount: 1_024)
+            }
+            engine.signalDecodeWake()
+            return false
+        }
+        XCTAssertTrue(isComplete, "The rest is added while more than 0.1 s are left, not when nearly nothing is")
+        XCTAssertGreaterThan(context.ringBuffer.availableToRead, 4_800)
+    }
+
     /// Changing the next song while a new primary track is opening must not open it on the dying previous stream.
     @MainActor
     func testPreloadChangedWhileOpeningNewSongDoesNotOpenOnOldStream() async throws {
