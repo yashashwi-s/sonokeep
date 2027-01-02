@@ -1588,9 +1588,52 @@ internal final class AudioRenderState: @unchecked Sendable {
     private var initialTrackByGeneration: [UInt64: Track] = [:]
     private var lastStreamTrackID: UUID?
 
+    private struct SmoothedGain {
+        var value: Float = 1.0
+        var start: Float = 1.0
+        var target: Float = 1.0
+        var rampFrames: Int = 1
+        var framesLeft: Int = 0
+
+        mutating func snap(to gain: Float) {
+            value = gain
+            start = gain
+            target = gain
+            rampFrames = 1
+            framesLeft = 0
+        }
+
+        @inline(__always)
+        mutating func beginBlock(target wanted: Float, rampFrames frames: Int) {
+            if abs(wanted - target) > 1e-6 {
+                start = value
+                target = wanted
+                rampFrames = max(1, frames)
+                framesLeft = rampFrames
+            } else if framesLeft == 0 {
+                value = wanted
+                target = wanted
+            }
+        }
+
+        @inline(__always)
+        mutating func nextSample() -> Float {
+            if framesLeft > 0 {
+                framesLeft -= 1
+                value = framesLeft == 0
+                    ? target
+                    : start + (target - start) * roundedFade(1.0 - Float(framesLeft) / Float(rampFrames))
+            }
+            return value
+        }
+    }
+
     private var controlLock = os_unfair_lock_s()
     private var targetVolume: Float = 1.0
     private var currentVolume: Float = 1.0
+    private var abxSmoother = SmoothedGain()
+    private var fineTrimSmoother = SmoothedGain()
+    private var streamResetRevision: UInt64 = 0
     private var isMuted: Bool = false
     private var bitPerfectAllowed: Bool = false
     private var sampleRate: Double = 44_100.0
@@ -1604,6 +1647,8 @@ internal final class AudioRenderState: @unchecked Sendable {
     private let atomicSleepGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicABXGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicFineTrimGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
+    private let atomicSmoothedABXGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
+    private let atomicSmoothedFineTrimGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicIsDoP = CompatAtomicBool(false)
     private let atomicBitPerfect = CompatAtomicBool(false)
     private let atomicAudioUnitsActive = CompatAtomicBool(false)
@@ -1787,7 +1832,10 @@ internal final class AudioRenderState: @unchecked Sendable {
         heardCrossfade.reset()
 
         let clampedRate = max(8000.0, sampleRate)
+        let initialABXGain = currentABXLinearGain
+        let initialFineTrimGain = currentFineDigitalTrimLinearGain
         os_unfair_lock_lock(&controlLock)
+        streamResetRevision &+= 1
         fadeGainResetRevision &+= 1
         fadeActionRevision &+= 1
         sleepActionRevision &+= 1
@@ -1805,6 +1853,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         }
         self.pendingFadeAction = .none
         self.currentVolume = self.targetVolume
+        self.abxSmoother.snap(to: initialABXGain)
+        self.fineTrimSmoother.snap(to: initialFineTrimGain)
 
         if preserveSleepFade && (self.sleepExpiryPending || self.sleepFadeGain < 0.9999) {
             if isDoP {
@@ -1845,6 +1895,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         atomicMuted.store(self.isMuted, ordering: .releasing)
         atomicFadeGainBits.store(self.currentFadeGain.bitPattern, ordering: .releasing)
         atomicSleepGainBits.store(self.sleepFadeGain.bitPattern, ordering: .releasing)
+        atomicSmoothedABXGainBits.store(initialABXGain.bitPattern, ordering: .releasing)
+        atomicSmoothedFineTrimGainBits.store(initialFineTrimGain.bitPattern, ordering: .releasing)
         atomicIsDoP.store(isDoP, ordering: .releasing)
         atomicSampleRateBits.store(clampedRate.bitPattern, ordering: .releasing)
         os_unfair_lock_unlock(&controlLock)
@@ -2080,8 +2132,9 @@ internal final class AudioRenderState: @unchecked Sendable {
         let vol = Float(bitPattern: atomicVolumeBits.load(ordering: .acquiring))
         let fade = Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring))
         let sleep = Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
-        let abx = Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
-        let fineTrim = currentFineDigitalTrimLinearGain
+        let abx = Float(bitPattern: atomicSmoothedABXGainBits.load(ordering: .acquiring))
+        let fineTrimRaw = Float(bitPattern: atomicSmoothedFineTrimGainBits.load(ordering: .acquiring))
+        let fineTrim: Float = (fineTrimRaw.isFinite && fineTrimRaw >= 0.0) ? fineTrimRaw : 1.0
         let bp = atomicBitPerfect.load(ordering: .acquiring)
         let totalGain: Float = muted ? 0.0 : (vol * fade * sleep * abx * fineTrim)
 
@@ -2381,7 +2434,11 @@ internal final class AudioRenderState: @unchecked Sendable {
                     !anyDSPAudioActive &&
                     !replayGainProcessor.isAudioThreadEngaged &&
                     abs(abxGain - 1.0) < 0.0001 &&
+                    abs(abxSmoother.value - 1.0) < 0.0001 &&
+                    abxSmoother.framesLeft == 0 &&
                     abs(fineTrimGain - 1.0) < 0.0001 &&
+                    abs(fineTrimSmoother.value - 1.0) < 0.0001 &&
+                    fineTrimSmoother.framesLeft == 0 &&
                     effectiveTargetVol >= 0.9999 &&
                     currentVolume >= 0.9999 &&
                     currentFadeGain >= 0.9999 &&
@@ -2394,14 +2451,20 @@ internal final class AudioRenderState: @unchecked Sendable {
                     currentVolume = 1.0
                     currentFadeGain = 1.0
                     sleepFadeGain = 1.0
+                    abxSmoother.snap(to: 1.0)
+                    fineTrimSmoother.snap(to: 1.0)
                     atomicVolumeBits.store(Float(1.0).bitPattern, ordering: .releasing)
                     atomicFadeGainBits.store(Float(1.0).bitPattern, ordering: .releasing)
                     atomicSleepGainBits.store(Float(1.0).bitPattern, ordering: .releasing)
+                    atomicSmoothedABXGainBits.store(Float(1.0).bitPattern, ordering: .releasing)
+                    atomicSmoothedFineTrimGainBits.store(Float(1.0).bitPattern, ordering: .releasing)
                     os_unfair_lock_unlock(&controlLock)
                     probeReliable = (framesRead == count) && !chunkHadBoundary && !atomicIsCrossfading.load(ordering: .relaxed)
                     // PURE BIT-PERFECT PASS-THROUGH: ZERO float operations!
                 } else {
                     var cVol = currentVolume
+                    var cABX = abxSmoother
+                    var cFineTrim = fineTrimSmoother
                     var cFade = currentFadeGain
                     let tFade = targetFadeGain
                     let fStep = fadeStepPerSample
@@ -2410,15 +2473,22 @@ internal final class AudioRenderState: @unchecked Sendable {
                     let sStep = sleepFadeStepPerSample
                     let pAction = pendingFadeAction
                     let sPending = sleepExpiryPending
+                    let startStreamResetRevision = streamResetRevision
                     let startFadeGainResetRevision = fadeGainResetRevision
                     let startFadeActionRevision = fadeActionRevision
                     let startSleepGainResetRevision = sleepGainResetRevision
                     let startSleepActionRevision = sleepActionRevision
                     os_unfair_lock_unlock(&controlLock)
 
+                    let trimRampFrames = max(1, Int((0.010 * localSampleRate).rounded()))
+                    cABX.beginBlock(target: abxGain, rampFrames: trimRampFrames)
+                    cFineTrim.beginBlock(target: fineTrimGain, rampFrames: trimRampFrames)
+
                     let isFading = abs(effectiveTargetVol - cVol) > 1e-5
                         || abs(tFade - cFade) > 1e-5
                         || abs(tSleep - cSleep) > 1e-5
+                        || cABX.framesLeft > 0
+                        || cFineTrim.framesLeft > 0
                     probeReliable = (framesRead == count) && !chunkHadBoundary && !atomicIsCrossfading.load(ordering: .relaxed) && !isFading
 
                     // Sample-rate-invariant 1-pole exponential volume smoother (8 ms time constant)
@@ -2456,7 +2526,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                             // ahead of the limiter, the lift would be squashed although the quiet output has room for it.
                             nightContour.processStereo(left: lPtr, right: rPtr, frameCount: count)
 
-                            // 7. Smooth click-free Volume + Fine Digital Trim + Play/Pause/Seek Fade + Sleep Timer Fade
+                            // 7. Smooth click-free Volume + Fine Digital Trim + ABX Trim + Play/Pause/Seek Fade + Sleep Timer Fade
                             for i in 0..<count {
                                 if abs(effectiveTargetVol - cVol) > 1e-5 {
                                     cVol = volCoeff * cVol + oneMinusVolCoeff * effectiveTargetVol
@@ -2485,7 +2555,9 @@ internal final class AudioRenderState: @unchecked Sendable {
                                     cSleep = tSleep
                                 }
 
-                                let totalGain = cVol * cFade * cSleep * abxGain * fineTrimGain
+                                let gABX = cABX.nextSample()
+                                let gFineTrim = cFineTrim.nextSample()
+                                let totalGain = cVol * cFade * cSleep * gABX * gFineTrim
                                 lPtr[i] *= totalGain
                                 rPtr[i] *= totalGain
                             }
@@ -2504,6 +2576,12 @@ internal final class AudioRenderState: @unchecked Sendable {
                     var completedSleep = false
                     if os_unfair_lock_trylock(&controlLock) {
                         currentVolume = cVol
+                        if streamResetRevision == startStreamResetRevision {
+                            abxSmoother = cABX
+                            fineTrimSmoother = cFineTrim
+                            atomicSmoothedABXGainBits.store(cABX.value.bitPattern, ordering: .releasing)
+                            atomicSmoothedFineTrimGainBits.store(cFineTrim.value.bitPattern, ordering: .releasing)
+                        }
                         if fadeGainResetRevision == startFadeGainResetRevision {
                             currentFadeGain = cFade
                             atomicFadeGainBits.store(cFade.bitPattern, ordering: .releasing)
