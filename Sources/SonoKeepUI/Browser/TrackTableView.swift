@@ -1005,9 +1005,72 @@ internal final class SonoKeepNSTableView: NSTableView {
     /// Called before every row is asked for again.
     var onReload: (() -> Void)?
 
-    override func reloadData() {
+    override func reloadData() { reloadData(reusing: true) }
+
+    func reloadData(reusing: Bool) {
         onReload?()
+        let old = reusing ? shownCells() : []
         super.reloadData()
+        rowsLoaded = numberOfRows
+        keepForReuse(old)
+    }
+
+    func forgetSpareCells() { spareCells = [:] }
+
+    override func noteNumberOfRowsChanged() {
+        super.noteNumberOfRowsChanged()
+        rowsLoaded = numberOfRows
+    }
+
+    /// Cells of the rows a reload took away. AppKit would throw them away and every cell on screen would be made again,
+    /// which takes longer than everything else a new order or a search does.
+    private var spareCells: [NSUserInterfaceItemIdentifier: [NSView]] = [:]
+    private var rowsLoaded = -1
+
+    override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
+        if let view = super.makeView(withIdentifier: identifier, owner: owner) { return view }
+        guard let view = spareCells[identifier]?.popLast() else { return nil }
+        view.prepareForReuse()
+        return view
+    }
+
+    private func shownCells() -> [NSView] {
+        var cells: [NSView] = []
+        var known = Set<ObjectIdentifier>()
+        enumerateAvailableRowViews { row, _ in
+            for column in 0..<row.numberOfColumns {
+                guard let cell = row.view(atColumn: column) as? NSTableCellView, cell.identifier != nil,
+                      known.insert(ObjectIdentifier(cell)).inserted else { continue }
+                cells.append(cell)
+            }
+        }
+        return cells
+    }
+
+    private func keepForReuse(_ cells: [NSView]) {
+        for cell in cells where cell.window == nil {
+            guard let identifier = cell.identifier, spareCells[identifier, default: []].count < 1_500 else { continue }
+            cell.removeFromSuperview()
+            spareCells[identifier, default: []].append(cell)
+        }
+    }
+
+    /// The same number of rows with other songs in them: a new order, another tab. The rows stay and only get new
+    /// content, about ten times faster than `reloadData()`. Like there, nothing is selected afterwards.
+    /// Not for lists with headings, whose rows are of two kinds. False when everything was loaded again.
+    @discardableResult
+    func reloadContent() -> Bool {
+        var shown = IndexSet()
+        enumerateAvailableRowViews { _, row in if row >= 0 { shown.insert(row) } }
+        guard window != nil, numberOfColumns > 0, !shown.isEmpty, let last = shown.last, last < rowsLoaded,
+              dataSource?.numberOfRows?(in: self) == rowsLoaded else {
+            reloadData()
+            return false
+        }
+        onReload?()
+        if !selectedRowIndexes.isEmpty { deselectAll(nil) }
+        reloadData(forRowIndexes: shown, columnIndexes: IndexSet(integersIn: 0..<numberOfColumns))
+        return true
     }
 
     /// A left click ends the edit by itself, the other buttons do not. Rows that came or went meanwhile are only shown
@@ -3189,7 +3252,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 didReloadTable = true
                 refreshVisibleRowViews(on: tableView)
             } else if paletteChanged && !editingNow {
-                tableView.reloadData()
+                let wasSyncing = isSyncingSelection
+                isSyncingSelection = true
+                reloadContent(of: tableView, mayKeepRows: !isInitialLoad)
+                isSyncingSelection = wasSyncing
                 didReloadTable = true
                 refreshVisibleRowViews(on: tableView)
             }
@@ -3317,7 +3383,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                                 return nil
                             }
                         ) {
-                            tableView.reloadData()
+                            reloadContent(of: tableView, mayKeepRows: !isInitialLoad && !modeChanged && !groupByChanged)
                         }
                         isSyncingSelection = false
                         lastSyncedVirtualizedSelectionIDs = []
@@ -3491,7 +3557,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                             self.trackRowIndexByID[tid]
                         }
                     ) {
-                        tableView.reloadData()
+                        reloadContent(of: tableView, mayKeepRows: !isInitialLoad && !exitedVirtualizedMode && !groupByChanged)
                         didReloadTable = true
                     }
                     isSyncingSelection = false
@@ -4119,6 +4185,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return false
             }
             return track.id == currentTrackID
+        }
+
+        private func reloadContent(of tableView: SonoKeepNSTableView, mayKeepRows: Bool) {
+            guard mayKeepRows, !delegateUsesVariableHeights, lastGroupByField == nil || isVirtualizedMode else {
+                return tableView.reloadData()
+            }
+            if tableView.reloadContent() { refreshVisibleRowViews(on: tableView) }
         }
 
         private func refreshVisibleRowViews(on tableView: NSTableView) {
