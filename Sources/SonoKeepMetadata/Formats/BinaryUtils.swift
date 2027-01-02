@@ -368,11 +368,12 @@ internal enum TagParseHelpers {
         }
     }
 
-    /// Parse rating string supporting 0..100, 0..5 stars, or 0..1 FMPS floats.
+    /// Parse rating string supporting 0..100, 0..5 stars, 0..1 FMPS floats, or 0..255 POPM values.
+    /// Values outside 0...255 (or non-finite strings such as "inf" or "nan") are not real ratings.
     static func parseRatingString(_ raw: String) -> Int? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let d = Double(trimmed) else { return nil }
-        if d <= 0 { return 0 }
+        guard let d = Double(trimmed), d.isFinite, d >= 0, d <= 255 else { return nil }
+        if d == 0 { return 0 }
         if d <= 1.0 && trimmed.contains(".") {
             return min(100, max(0, Int(clamped: (d * 100.0).rounded())))
         }
@@ -389,8 +390,8 @@ internal enum TagParseHelpers {
     /// Parse FMPS_RATING strictly on the 0.0...1.0 scale (so `"1"` -> 100, `"0.8"` -> 80, `"0"` -> 0).
     static func parseFMPSRatingString(_ raw: String) -> Int? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let d = Double(trimmed) else { return nil }
-        if d <= 0 { return 0 }
+        guard let d = Double(trimmed), d.isFinite, d >= 0, d <= 255 else { return nil }
+        if d == 0 { return 0 }
         if d <= 1.0 {
             return min(100, max(0, Int(clamped: (d * 100.0).rounded())))
         }

@@ -200,6 +200,36 @@ final class DamagedFileTests: XCTestCase {
         XCTAssertEqual(TagParseHelpers.believableCount(0), 0)
     }
 
+    /// Random or non-finite rating strings must not become five stars or wipe out a real POPM rating beside them.
+    func testImpossibleRatingStringsAreIgnored() throws {
+        for bad in ["-5", "256", "300", "99999", "nan", "inf", "-inf", "1e99"] {
+            XCTAssertNil(TagParseHelpers.parseRatingString(bad), bad)
+            XCTAssertNil(TagParseHelpers.parseFMPSRatingString(bad), bad)
+        }
+        XCTAssertEqual(TagParseHelpers.parseRatingString("0"), 0)
+        XCTAssertEqual(TagParseHelpers.parseRatingString("0.8"), 80)
+        XCTAssertEqual(TagParseHelpers.parseRatingString("4.5"), 90)
+        XCTAssertEqual(TagParseHelpers.parseRatingString("80"), 80)
+        XCTAssertEqual(TagParseHelpers.parseRatingString("196"), 80)
+        XCTAssertEqual(TagParseHelpers.parseRatingString("255"), 100)
+        XCTAssertEqual(TagParseHelpers.parseFMPSRatingString("1"), 100)
+
+        func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
+        }
+        for (index, bad) in ["inf", "99999", "nan", "-5"].enumerated() {
+            let popm = frame("POPM", joined(Array("player".utf8), [0, 128, 0, 0, 0, 5]))
+            let txxx = frame("TXXX", joined([3], Array("RATING".utf8), [0], Array(bad.utf8)))
+            let frames = joined(frame("TIT2", joined([3], Array("Song".utf8))), popm, txxx)
+            var file = joined(Array("ID3".utf8), [4, 0, 0, 0, 0, 0, UInt8(frames.count)], frames)
+            for _ in 0..<20 { file += joined([0xFF, 0xFB, 0x90, 0x64], [UInt8](repeating: 0, count: 413)) }
+            let url = tempDir.appendingPathComponent("rating-\(index).mp3")
+            try Data(file).write(to: url)
+            let (track, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertEqual(track.rating, 60, "Bogus RATING=\(bad) must not overwrite real POPM rating")
+        }
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
