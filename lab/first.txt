@@ -1,0 +1,5 @@
+launch en
+sleep 6
+size 1440 860
+sleep 1
+expand
