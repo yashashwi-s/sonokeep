@@ -2649,6 +2649,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         // Continue filling bounded ring buffer on background decode queue
         if !opened.primedEOF || isPreloadInFlight {
+            // The whole rest may be read already, and the song to follow was only named after that.
+            ctx.decoderFinishedFlag.store(false, ordering: .releasing)
             startBackgroundDecodeLoop(generation: gen, stream: opened.stream, context: ctx)
         }
         if let soughtSeconds { seek(to: soughtSeconds) }
@@ -3005,6 +3007,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     // Changes of the queue wait while two songs are mixed, and a repeat that was read ahead is gone now.
                     if stream.isNextSongOutdated, stream.currentTrack.id == track.id { self.preloadNextTrack(self.songToFollow) }
                     if !res.reachedEOF || waitingForNext || self.isPreloadInFlight {
+                        ctx.decoderFinishedFlag.store(false, ordering: .releasing)
                         self.startBackgroundDecodeLoop(generation: gen, stream: stream, context: ctx)
                     }
                 }

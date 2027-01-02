@@ -220,6 +220,53 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertEqual(engine.renderContext?.decoderFinishedFlag.load(ordering: .acquiring), false)
     }
 
+    /// The listener names the next song just after the last moment of this one was read. It follows, and the song does not
+    /// count as read to its end before.
+    @MainActor
+    func testASongNamedAfterTheLastMomentWasReadStillFollows() async throws {
+        let one = try writeSong("One", seconds: 20), two = try writeSong("Two")
+        for isJump in [false, true] {
+            let gate = Gate()
+            let engine = makeEngine(gate)
+            defer { engine.stop() }
+            gate.hold(two)
+            var landed = false
+            let opening: Task<Void, any Error>?
+            if isJump {
+                try await engine.play(track: one, startPaused: true)
+                opening = nil
+                engine.onProgressUpdated = { seconds, _ in if seconds > 19.9 { landed = true } }
+                engine.seek(to: 19.98)
+            } else {
+                gate.hold(one)
+                opening = Task { @MainActor in
+                    try await engine.play(track: one, startAtSeconds: 19.98, startPaused: true)
+                    landed = true
+                }
+                let isOpening = await eventually { gate.opened.contains(one.filePath) }
+                XCTAssertTrue(isOpening)
+                gate.letGo(one)
+            }
+            // The main thread is held up here, so that the song is named before the player goes on with what was read.
+            let context = try XCTUnwrap(engine.renderContext)
+            let limit = Date().addingTimeInterval(30)
+            while !context.decoderFinishedFlag.load(ordering: .acquiring), Date() < limit { Thread.sleep(forTimeInterval: 0.002) }
+            XCTAssertTrue(context.decoderFinishedFlag.load(ordering: .acquiring))
+            XCTAssertFalse(landed)
+            engine.preloadNextTrack(two)
+            try await opening?.value
+            let isThere = await eventually { landed }
+            XCTAssertTrue(isThere)
+            let isNextOpening = await eventually { gate.opened.contains(two.filePath) }
+            XCTAssertTrue(isNextOpening)
+            XCTAssertFalse(context.decoderFinishedFlag.load(ordering: .acquiring), isJump ? "after a jump" : "after a start")
+            gate.letGo(two)
+            let follows = await eventually { engine.decoderStream?.currentTrack.id == two.id }
+            XCTAssertTrue(follows)
+            XCTAssertFalse(context.decoderFinishedFlag.load(ordering: .acquiring))
+        }
+    }
+
     /// Seeking into the last few milliseconds while the next song is still opening must not mark EOF and abandon it.
     @MainActor
     func testNextSongStillFollowsWhenSeekingNearEndWhilePreloadOpens() async throws {
