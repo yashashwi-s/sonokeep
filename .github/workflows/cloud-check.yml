@@ -67,8 +67,8 @@ jobs:
         run: |
           { echo "mac: build ${{ steps.build.outcome }}, tests ${{ steps.test.outcome }}"
             [ "${{ steps.build.outcome }}" = success ] || { grep -E "error:" build.log | sort -u | head -60; }
-            [ -f test.log ] && { grep -E "error: -\[|: error: |Fatal error|Executed [0-9]+ tests" test.log | sort -u | tail -80; }
-            [ -f crash.log ] && head -80 crash.log; true; } > result.txt
+            [ -f test.log ] && { grep -E "error: -\[|: error: |Fatal error|[.] failed|Executed [0-9]{3,} tests" test.log | sort -u | tail -80; }
+            [ -f crash.log ] && { head -80 crash.log; echo "last lines:"; tail -8 test.log | cut -c1-400; }; true; } > result.txt
           cat result.txt
           blob=$(git hash-object -w result.txt)
           tree=$(printf '100644 blob %s\tresult.txt\n' "$blob" | git mktree)
