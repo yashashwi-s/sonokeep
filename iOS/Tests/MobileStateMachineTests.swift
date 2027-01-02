@@ -598,6 +598,9 @@ final class OfflinePhone {
     private var sincePoll = 0
     private var endsOfMusic: [ClosedRange<Int>] = []
     private var wasOver = false
+    /// Where the output was paused by the clock before the fade was played, because the test machine was held up. See `takeBlock`.
+    private var heldUp: Set<Int> = []
+    private var lastPlayed: (time: ContinuousClock.Instant, at: Int)?
     private var open = 0
     private var later: [(at: Int, work: @MainActor () -> Void)] = []
     private var shownIndex = 0
@@ -705,6 +708,13 @@ final class OfflinePhone {
     /// One block for the device, whether the reader is ready or not.
     func takeBlock() {
         guard let context = controller.engine.renderContext else { return }
+        // After a pause the engine gives the fade 190 ms more than it lasts, by the clock, and then pauses the output. A device plays
+        // on meanwhile. A test machine that was held up that long has not, and the music comes back in the middle of the fade.
+        let fade = controller.pauseFadeMilliseconds
+        let now = ContinuousClock.now
+        if let last = lastPlayed, now - last.time >= .milliseconds(Int(fade) + 190),
+           Double(left.count - last.at) < fade / 1_000 * Double(MarkedSong.sampleRate) { heldUp.insert(left.count) }
+        if context.isPlayingFlag.load(ordering: .acquiring) { lastPlayed = (now, left.count + blockFrames) }
         var l = [Float](repeating: 0, count: blockFrames), r = l
         sincePoll += blockFrames
         l.withUnsafeMutableBufferPointer { l in
@@ -815,6 +825,8 @@ final class OfflinePhone {
         for index in left.indices.dropFirst() {
             let step = abs(left[index] - left[index - 1])
             if step > limit, left[index] == 0 || left[index - 1] == 0, endsOfMusic.contains(where: { $0.contains(index) }) { continue }
+            // It begins again at silence. Any other jump counts there too.
+            if step > limit, heldUp.contains(index), abs(left[index]) < 0.001 { continue }
             if step > best.step || !step.isFinite { best = (step, index) }
         }
         guard best.step > limit else { return }
