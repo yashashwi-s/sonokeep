@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import SonoKeepCore
+import SonoKeepIntegrations
 
 // MARK: - AutoDJView
 
@@ -651,10 +652,7 @@ public struct PlayQueueView: View {
     }
 
     @State private var activeTab: QueueTab = .upNext
-    @State private var queueEntries: [QueueRow] = []
     @StateObject private var queueLength = QueueLength()
-    @State private var selectedEntryID: QueueRow.ID?
-    @FocusState private var isListFocused: Bool
     @State private var showSavePlaylistPopover: Bool = false
     @State private var showSaveSessionPopover: Bool = false
     @State private var showClearQueueConfirmation: Bool = false
@@ -687,7 +685,7 @@ public struct PlayQueueView: View {
         }
         .background(palette.background)
         .onAppear {
-            syncQueueEntries(from: appState.queueTrackIDs)
+            countQueueLength(of: appState.queueTrackIDs)
             if appState.takeListeningJournalRequest() { activeTab = .history }
             Task { await appState.refreshSavedListeningSessions() }
         }
@@ -699,10 +697,10 @@ public struct PlayQueueView: View {
         .onChange(of: appState.openListeningJournalNonce) { _, _ in
             if appState.takeListeningJournalRequest() { activeTab = .history }
         }
-        .onChange(of: appState.queueTrackIDs) { _, newIDs in
-            syncQueueEntries(from: newIDs)
+        .onChange(of: appState.queueMutationRevision) { _, _ in
+            countQueueLength(of: appState.queueTrackIDs)
         }
-        .onChange(of: appState.queueTracksByID.count) { _, _ in
+        .onChange(of: appState.queueTracksHydrationRevision) { _, _ in
             countQueueLength(of: appState.queueTrackIDs)
         }
         .onChange(of: appState.libraryDataRevision) { _, _ in
@@ -718,19 +716,6 @@ public struct PlayQueueView: View {
         }
     }
 
-    private func reindexQueueEntries() {
-        for idx in queueEntries.indices where queueEntries[idx].index != idx {
-            queueEntries[idx].index = idx
-        }
-    }
-
-    private func moveEntries(from source: IndexSet, to destination: Int) {
-        guard QueueRow.canMove(source, to: destination, in: queueEntries.count) else { return }
-        queueEntries.move(fromOffsets: source, toOffset: destination)
-        reindexQueueEntries()
-        appState.moveQueueItems(from: source, to: destination)
-    }
-
     private func countQueueLength(of trackIDs: [UUID], songsChanged: Bool = false) {
         queueLength.count(
             trackIDs,
@@ -740,27 +725,12 @@ public struct PlayQueueView: View {
         )
     }
 
-    private func syncQueueEntries(from newTrackIDs: [UUID]) {
-        countQueueLength(of: newTrackIDs)
-        // After a move in this list the rows are in the new order already and stay as they are.
-        let rows = QueueRow.rows(for: newTrackIDs, keeping: queueEntries)
-        if rows != queueEntries { queueEntries = rows }
-    }
-
     private func jumpToQueueIndexGuarded(_ index: Int) {
         jumpTask?.cancel()
         jumpTask = Task {
             guard !Task.isCancelled else { return }
             await appState.jumpToQueueIndex(index)
         }
-    }
-
-    /// Selects the song that moves up, so Delete can be pressed again.
-    private func removeSelectedEntry() {
-        guard let place = queueEntries.firstIndex(where: { $0.id == selectedEntryID }) else { return }
-        let next = queueEntries.indices.contains(place + 1) ? place + 1 : place - 1
-        selectedEntryID = queueEntries.indices.contains(next) ? queueEntries[next].id : nil
-        appState.removeQueueItem(at: queueEntries[place].index)
     }
 
     private func commitSaveSession() {
@@ -989,14 +959,14 @@ public struct PlayQueueView: View {
 
             Divider()
 
-            if queueEntries.count >= 2 {
+            if appState.queueTrackIDs.count >= 2 {
                 FlowStripView()
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                 Divider()
             }
 
-            if queueEntries.isEmpty {
+            if appState.queueTrackIDs.isEmpty {
                 VStack(spacing: 6) {
                     Text("Queue Is Empty")
                         .font(SKTokens.bodyFont(appState.preferences.textSize).weight(.semibold))
@@ -1008,142 +978,20 @@ public struct PlayQueueView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(selection: $selectedEntryID) {
-                    ForEach(queueEntries) { entry in
-                        let idx = entry.index
-                        let track = appState.queuedTrack(for: entry.trackID)
-                        let isCurrent = appState.queuePlayingIndex == idx
-                        let subtitle = [track?.artistDisplay, track?.album]
-                            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                            .joined(separator: " · ")
-
-                        HStack(spacing: 8) {
-                            Image(systemName: "line.3.horizontal")
-                                .font(.caption2)
-                                .foregroundStyle(palette.tertiaryInk)
-                                .accessibilityHidden(true)
-
-                            Group {
-                                if isCurrent {
-                                    Image(systemName: appState.playbackStatus == .playing ? "speaker.wave.2.fill" : "pause.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(palette.accent)
-                                } else {
-                                    Text("\(idx + 1)")
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(palette.tertiaryInk)
-                                }
-                            }
-                            .frame(width: max(24, CGFloat(String(queueEntries.count).count) * 8), alignment: .trailing)
-
-                            CachedArtworkView(
-                                hash: track?.artworkHash,
-                                fallbackPath: track?.filePath,
-                                size: 28,
-                                cornerRadius: SKTokens.artworkRadius
-                            )
-
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(track?.displayTitle ?? String(localized: "Unknown Track"))
-                                    .font(.caption.weight(isCurrent ? .semibold : .regular))
-                                    .foregroundStyle(isCurrent ? palette.accent : palette.ink)
-                                    .lineLimit(1)
-                                if !subtitle.isEmpty {
-                                    Text(subtitle)
-                                        .font(.caption2)
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .lineLimit(1)
-                                }
-                            }
-
-                            Spacer()
-
-                            if let track {
-                                if appState.stopAfterTrackID == track.id {
-                                    Text("STOP AFTER")
-                                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(SKTokens.braunSignalOrange)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1.5)
-                                        .background(
-                                            SKTokens.braunSignalOrange.opacity(0.12),
-                                            in: RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                        )
-                                }
-                                AudioFormatPill(track: track)
-                                Text(WorkbenchFormatters.duration(track.effectiveDurationSeconds))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .frame(width: 44, alignment: .trailing)
-                            }
-
-                            Button {
-                                appState.removeQueueItem(at: idx)
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.caption2)
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .frame(width: 22, height: 22)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Remove from Queue")
-                            .accessibilityLabel("Remove \(track?.displayTitle ?? "track") from queue")
-                        }
-                        .padding(.vertical, 2)
-                        .tag(entry.id)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            selectedEntryID = entry.id
-                            isListFocused = true
-                            if NSApp.currentEvent?.clickCount == 2 {
-                                jumpToQueueIndexGuarded(idx)
-                            }
-                        }
-                        .contextMenu {
-                            Button("Play Now") {
-                                jumpToQueueIndexGuarded(idx)
-                            }
-                            Divider()
-                            Button("Move Up") {
-                                moveEntries(from: IndexSet(integer: idx), to: idx - 1)
-                            }
-                            .disabled(idx <= 0)
-                            Button("Move Down") {
-                                moveEntries(from: IndexSet(integer: idx), to: idx + 2)
-                            }
-                            .disabled(idx + 1 >= queueEntries.count)
-                            Divider()
-                            Button(appState.stopAfterTrackID == entry.trackID ? "Clear Stop After This Track" : "Stop After This Track") {
-                                appState.toggleStopAfterTrack(entry.trackID)
-                            }
-                            Divider()
-                            if let track {
-                                SongPlacesMenu(track: track, appState: appState)
-                                Divider()
-                            }
-                            Button("Remove from Queue", role: .destructive) {
-                                appState.removeQueueItem(at: idx)
-                            }
-                        }
-                    }
-                    .onMove { source, destination in
-                        moveEntries(from: source, to: destination)
-                    }
-                }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
-                .background(palette.surface)
-                .onKeyPressIfAvailable(.return) {
-                    if let selID = selectedEntryID,
-                       let idx = queueEntries.first(where: { $0.id == selID })?.index {
-                        jumpToQueueIndexGuarded(idx)
-                        return .handled
-                    }
-                    return .ignored
-                }
-                .onDeleteCommand(perform: removeSelectedEntry)
-                .focused($isListFocused)
+                PlayQueueTableRepresentable(
+                    appState: appState,
+                    queueMutationRevision: appState.queueMutationRevision,
+                    queueCount: appState.queueTrackIDs.count,
+                    queuePlayingIndex: appState.queuePlayingIndex,
+                    playbackStatus: appState.playbackStatus,
+                    stopAfterTrackID: appState.stopAfterTrackID,
+                    hydratedTracksRevision: appState.queueTracksHydrationRevision,
+                    libraryDataRevision: appState.libraryDataRevision,
+                    artworkRevision: appState.artworkCacheRevision,
+                    palette: palette,
+                    textSize: textSize,
+                    onPlayRow: { idx in jumpToQueueIndexGuarded(idx) }
+                )
             }
         }
         .onDrop(of: DroppedSongs.songAndFileTypes, isTargeted: nil) { appState.queueDropped($0) }
@@ -1153,5 +1001,990 @@ public struct PlayQueueView: View {
 
     private var historyTab: some View {
         ListeningJournalView()
+    }
+}
+
+// MARK: - Native Virtualized Play Queue Table (O(1) mount/teardown for 50k+ queues)
+
+private extension NSPasteboard.PasteboardType {
+    static let sonoKeepQueueRowIndex = NSPasteboard.PasteboardType("audio.sonokeep.queue-row-index")
+}
+
+private struct PlayQueueTableRepresentable: NSViewRepresentable {
+    let appState: AppState
+    let queueMutationRevision: UInt64
+    let queueCount: Int
+    let queuePlayingIndex: Int?
+    let playbackStatus: PlaybackStatus
+    let stopAfterTrackID: UUID?
+    let hydratedTracksRevision: UInt64
+    let libraryDataRevision: Int
+    let artworkRevision: Int
+    let palette: SKTokens.Palette
+    let textSize: SKTextSize
+    let onPlayRow: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(appState: appState, onPlayRow: onPlayRow)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = palette.surfaceNSColor
+
+        let tableView = QueueNSTableView()
+        tableView.style = .inset
+        tableView.headerView = nil
+        tableView.rowHeight = 38
+        tableView.intercellSpacing = NSSize(width: 0, height: 0)
+        tableView.usesAlternatingRowBackgroundColors = false
+        tableView.backgroundColor = .clear
+        tableView.allowsMultipleSelection = false
+        tableView.allowsEmptySelection = true
+        tableView.allowsColumnReordering = false
+        tableView.allowsColumnResizing = false
+        tableView.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        tableView.focusRingType = .none
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("queue-row"))
+        column.resizingMask = .autoresizingMask
+        tableView.addTableColumn(column)
+
+        let coordinator = context.coordinator
+        coordinator.tableView = tableView
+        tableView.dataSource = coordinator
+        tableView.delegate = coordinator
+        tableView.target = coordinator
+        tableView.doubleAction = #selector(Coordinator.handleDoubleClick(_:))
+        tableView.registerForDraggedTypes([.sonoKeepQueueRowIndex, .sonoKeepTrackID, .fileURL, .string])
+        tableView.setDraggingSourceOperationMask(.move, forLocal: true)
+
+        tableView.onReturnKey = { [weak coordinator] in
+            coordinator?.playSelectedRow()
+        }
+        tableView.onDeleteKey = { [weak coordinator] in
+            coordinator?.removeSelectedRow()
+        }
+
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = coordinator
+        tableView.menu = menu
+
+        scrollView.documentView = tableView
+        coordinator.applyUpdate(
+            appState: appState,
+            queueMutationRevision: queueMutationRevision,
+            queueCount: queueCount,
+            queuePlayingIndex: queuePlayingIndex,
+            playbackStatus: playbackStatus,
+            stopAfterTrackID: stopAfterTrackID,
+            hydratedTracksRevision: hydratedTracksRevision,
+            libraryDataRevision: libraryDataRevision,
+            artworkRevision: artworkRevision,
+            palette: palette,
+            textSize: textSize,
+            scrollView: scrollView,
+            onPlayRow: onPlayRow
+        )
+        return scrollView
+    }
+
+    func updateNSView(_ nsView: NSScrollView, context: Context) {
+        context.coordinator.applyUpdate(
+            appState: appState,
+            queueMutationRevision: queueMutationRevision,
+            queueCount: queueCount,
+            queuePlayingIndex: queuePlayingIndex,
+            playbackStatus: playbackStatus,
+            stopAfterTrackID: stopAfterTrackID,
+            hydratedTracksRevision: hydratedTracksRevision,
+            libraryDataRevision: libraryDataRevision,
+            artworkRevision: artworkRevision,
+            palette: palette,
+            textSize: textSize,
+            scrollView: nsView,
+            onPlayRow: onPlayRow
+        )
+    }
+
+    static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
+        coordinator.cleanup()
+    }
+
+    private final class QueueNSTableView: NSTableView {
+        var onReturnKey: (() -> Void)?
+        var onDeleteKey: (() -> Void)?
+
+        override func keyDown(with event: NSEvent) {
+            switch event.keyCode {
+            case 36, 76: // Return / Enter
+                if selectedRow >= 0 {
+                    onReturnKey?()
+                    return
+                }
+            case 51, 117: // Delete / Forward Delete
+                if selectedRow >= 0 {
+                    onDeleteKey?()
+                    return
+                }
+            default:
+                break
+            }
+            super.keyDown(with: event)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+        private static let cellIdentifier = NSUserInterfaceItemIdentifier("PlayQueueRowCell")
+
+        var appState: AppState
+        var onPlayRow: (Int) -> Void
+        weak var tableView: NSTableView?
+
+        private var hasLoadedOnce = false
+        private var lastQueueRevision: UInt64 = 0
+        private var lastQueueCount: Int = 0
+        private var lastPlayingIndex: Int? = nil
+        private var lastPlaybackStatus: PlaybackStatus = .stopped
+        private var lastStopAfterTrackID: UUID? = nil
+        private var lastHydratedTracksRevision: UInt64 = 0
+        private var lastLibraryRevision: Int = 0
+        private var lastArtworkRevision: Int = 0
+        private var palette: SKTokens.Palette = SKTokens.palette(for: .studio)
+        private var textSize: SKTextSize = .standard
+
+        private var selectedPlace: (index: Int, trackID: UUID)? = nil
+        private var isSyncingSelection = false
+        private var requestedHydrationBlocks: Set<Int> = []
+        private var menuTargetRow: Int? = nil
+        private var menuTargetTrack: Track? = nil
+        private var menuPlaylists: [ManualPlaylist] = []
+
+        init(appState: AppState, onPlayRow: @escaping (Int) -> Void) {
+            self.appState = appState
+            self.onPlayRow = onPlayRow
+        }
+
+        func cleanup() {
+            tableView?.enumerateAvailableRowViews { rowView, _ in
+                if let cell = rowView.view(atColumn: 0) as? QueueRowCellView {
+                    cell.cancelArtworkLoad()
+                }
+            }
+            requestedHydrationBlocks.removeAll()
+        }
+
+        func applyUpdate(
+            appState: AppState,
+            queueMutationRevision: UInt64,
+            queueCount: Int,
+            queuePlayingIndex: Int?,
+            playbackStatus: PlaybackStatus,
+            stopAfterTrackID: UUID?,
+            hydratedTracksRevision: UInt64,
+            libraryDataRevision: Int,
+            artworkRevision: Int,
+            palette: SKTokens.Palette,
+            textSize: SKTextSize,
+            scrollView: NSScrollView,
+            onPlayRow: @escaping (Int) -> Void
+        ) {
+            self.appState = appState
+            self.onPlayRow = onPlayRow
+
+            let paletteChanged = !hasLoadedOnce
+                || self.palette.resolved != palette.resolved
+                || self.palette.preset != palette.preset
+                || self.palette.accentColor != palette.accentColor
+            let textSizeChanged = !hasLoadedOnce || self.textSize != textSize
+            let queueChanged = !hasLoadedOnce || lastQueueRevision != queueMutationRevision || lastQueueCount != queueCount
+            let playingChanged = lastPlayingIndex != queuePlayingIndex || lastPlaybackStatus != playbackStatus
+            let stopAfterChanged = lastStopAfterTrackID != stopAfterTrackID
+            let hydrationChanged = lastHydratedTracksRevision != hydratedTracksRevision
+            let dataChanged = hydrationChanged
+                || lastLibraryRevision != libraryDataRevision
+                || lastArtworkRevision != artworkRevision
+
+            let oldPlayingIndex = lastPlayingIndex
+            self.palette = palette
+            self.textSize = textSize
+            self.lastQueueRevision = queueMutationRevision
+            self.lastQueueCount = queueCount
+            self.lastPlayingIndex = queuePlayingIndex
+            self.lastPlaybackStatus = playbackStatus
+            self.lastStopAfterTrackID = stopAfterTrackID
+            self.lastHydratedTracksRevision = hydratedTracksRevision
+            self.lastLibraryRevision = libraryDataRevision
+            self.lastArtworkRevision = artworkRevision
+            self.hasLoadedOnce = true
+
+            if paletteChanged {
+                let bg = palette.surfaceNSColor
+                if scrollView.backgroundColor != bg {
+                    scrollView.backgroundColor = bg
+                }
+            }
+
+            guard let tableView else { return }
+
+            if queueChanged {
+                requestedHydrationBlocks.removeAll()
+                tableView.reloadData()
+                restoreSelection(in: tableView)
+            } else if paletteChanged || textSizeChanged || dataChanged || stopAfterChanged {
+                if hydrationChanged {
+                    requestedHydrationBlocks.removeAll()
+                }
+                reloadVisibleRows(in: tableView)
+            } else if playingChanged {
+                var rowsToReload = IndexSet()
+                if let oldPlayingIndex, oldPlayingIndex >= 0, oldPlayingIndex < queueCount {
+                    rowsToReload.insert(oldPlayingIndex)
+                }
+                if let queuePlayingIndex, queuePlayingIndex >= 0, queuePlayingIndex < queueCount {
+                    rowsToReload.insert(queuePlayingIndex)
+                }
+                if !rowsToReload.isEmpty {
+                    tableView.reloadData(forRowIndexes: rowsToReload, columnIndexes: IndexSet(integer: 0))
+                }
+            }
+        }
+
+        private func reloadVisibleRows(in tableView: NSTableView) {
+            let visible = tableView.rows(in: tableView.visibleRect)
+            guard visible.length > 0 else { return }
+            let lower = max(0, visible.location)
+            let upper = min(tableView.numberOfRows, visible.location + visible.length)
+            guard lower < upper else { return }
+            tableView.reloadData(forRowIndexes: IndexSet(integersIn: lower..<upper), columnIndexes: IndexSet(integer: 0))
+        }
+
+        private func restoreSelection(in tableView: NSTableView) {
+            guard let (oldIndex, trackID) = selectedPlace else { return }
+            let queue = appState.queueTrackIDs
+            let resolvedIndex: Int?
+            if queue.indices.contains(oldIndex), queue[oldIndex] == trackID {
+                resolvedIndex = oldIndex
+            } else {
+                // Search nearby first to avoid scanning 50,000 items on small moves/removals.
+                var best: Int? = nil
+                let radius = min(queue.count, 512)
+                let lo = max(0, oldIndex - radius)
+                let hi = min(queue.count, oldIndex + radius)
+                for idx in lo..<hi where queue[idx] == trackID {
+                    if let curBest = best {
+                        if abs(idx - oldIndex) < abs(curBest - oldIndex) { best = idx }
+                    } else {
+                        best = idx
+                    }
+                }
+                if best == nil, queue.count <= 4_000 {
+                    for idx in queue.indices where queue[idx] == trackID {
+                        if let curBest = best {
+                            if abs(idx - oldIndex) < abs(curBest - oldIndex) { best = idx }
+                        } else {
+                            best = idx
+                        }
+                    }
+                }
+                resolvedIndex = best
+            }
+            isSyncingSelection = true
+            defer { isSyncingSelection = false }
+            if let resolvedIndex {
+                selectedPlace = (resolvedIndex, trackID)
+                if tableView.selectedRow != resolvedIndex {
+                    tableView.selectRowIndexes(IndexSet(integer: resolvedIndex), byExtendingSelection: false)
+                }
+            } else {
+                selectedPlace = nil
+                if tableView.selectedRow >= 0 {
+                    tableView.deselectAll(nil)
+                }
+            }
+        }
+
+        // MARK: - Actions & Keyboard
+
+        @objc func handleDoubleClick(_ sender: NSTableView) {
+            let row = sender.clickedRow
+            guard row >= 0, row < appState.queueTrackIDs.count else { return }
+            onPlayRow(row)
+        }
+
+        func playSelectedRow() {
+            guard let row = tableView?.selectedRow, row >= 0, row < appState.queueTrackIDs.count else { return }
+            onPlayRow(row)
+        }
+
+        func removeSelectedRow() {
+            guard let tableView else { return }
+            let row = tableView.selectedRow
+            let queue = appState.queueTrackIDs
+            guard row >= 0, row < queue.count else { return }
+            let nextIndex = (row + 1 < queue.count) ? row + 1 : row - 1
+            if queue.indices.contains(nextIndex) {
+                let targetAfterRemoval = nextIndex > row ? nextIndex - 1 : nextIndex
+                selectedPlace = (targetAfterRemoval, queue[nextIndex])
+            } else {
+                selectedPlace = nil
+            }
+            appState.removeQueueItem(at: row)
+        }
+
+        private func scheduleHydrationIfNeeded(for row: Int) {
+            let block = row / 100
+            guard requestedHydrationBlocks.insert(block).inserted else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.appState.scheduleQueueTracksHydration(around: row)
+            }
+        }
+
+        // MARK: - NSTableViewDataSource
+
+        func numberOfRows(in tableView: NSTableView) -> Int {
+            appState.queueTrackIDs.count
+        }
+
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            let queue = appState.queueTrackIDs
+            guard queue.indices.contains(row) else { return nil }
+            let trackID = queue[row]
+            let track = appState.queuedTrack(for: trackID)
+            if track == nil {
+                scheduleHydrationIfNeeded(for: row)
+            }
+
+            let cell: QueueRowCellView
+            if let reused = tableView.makeView(withIdentifier: Self.cellIdentifier, owner: self) as? QueueRowCellView {
+                cell = reused
+            } else {
+                cell = QueueRowCellView(identifier: Self.cellIdentifier)
+            }
+
+            let isCurrent = appState.queuePlayingIndex == row
+            let indexWidth = max(24, CGFloat(String(queue.count).count) * 8)
+            let displayScale = tableView.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+
+            cell.configure(
+                rowIndex: row,
+                indexColumnWidth: indexWidth,
+                track: track,
+                isCurrent: isCurrent,
+                isPlaying: appState.playbackStatus == .playing,
+                isStopAfter: track != nil && appState.stopAfterTrackID == trackID,
+                palette: palette,
+                artworkCache: appState.artworkCache,
+                database: appState.database,
+                artworkRevision: appState.artworkCacheRevision,
+                displayScale: displayScale,
+                onRemove: { [weak self] idx in
+                    guard let self, self.appState.queueTrackIDs.indices.contains(idx) else { return }
+                    self.appState.removeQueueItem(at: idx)
+                }
+            )
+            return cell
+        }
+
+        func tableViewSelectionDidChange(_ notification: Notification) {
+            guard !isSyncingSelection, let tableView else { return }
+            let row = tableView.selectedRow
+            let queue = appState.queueTrackIDs
+            if queue.indices.contains(row) {
+                selectedPlace = (row, queue[row])
+            } else {
+                selectedPlace = nil
+            }
+        }
+
+        // MARK: - Drag & Drop Reorder + External Drop
+
+        func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+            let item = NSPasteboardItem()
+            item.setString(String(row), forType: .sonoKeepQueueRowIndex)
+            return item
+        }
+
+        func tableView(
+            _ tableView: NSTableView,
+            validateDrop info: NSDraggingInfo,
+            proposedRow row: Int,
+            proposedDropOperation dropOperation: NSTableView.DropOperation
+        ) -> NSDragOperation {
+            tableView.setDropRow(row, dropOperation: .above)
+            let types = info.draggingPasteboard.types ?? []
+            if types.contains(.sonoKeepQueueRowIndex) {
+                return .move
+            }
+            if types.contains(.sonoKeepTrackID) || types.contains(.fileURL) || types.contains(.string) {
+                return .copy
+            }
+            return []
+        }
+
+        func tableView(
+            _ tableView: NSTableView,
+            acceptDrop info: NSDraggingInfo,
+            row: Int,
+            dropOperation: NSTableView.DropOperation
+        ) -> Bool {
+            let pasteboard = info.draggingPasteboard
+            if let items = pasteboard.pasteboardItems {
+                var sourceIndices = IndexSet()
+                for item in items {
+                    if let raw = item.string(forType: .sonoKeepQueueRowIndex), let idx = Int(raw) {
+                        sourceIndices.insert(idx)
+                    }
+                }
+                if !sourceIndices.isEmpty {
+                    let count = appState.queueTrackIDs.count
+                    guard QueueRow.canMove(sourceIndices, to: row, in: count) else { return false }
+                    appState.moveQueueItems(from: sourceIndices, to: row)
+                    return true
+                }
+            }
+
+            var songIDs: [UUID] = []
+            var fileURLs: [URL] = []
+            var albumSpecs: [(title: String, artist: String)] = []
+            for item in pasteboard.pasteboardItems ?? [] {
+                if let text = item.string(forType: .sonoKeepTrackID),
+                   let id = UUID(uuidString: text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                    songIDs.append(id)
+                } else if let urlStr = item.string(forType: .fileURL),
+                          let url = URL(string: urlStr) {
+                    fileURLs.append(url)
+                } else if let text = item.string(forType: .string) {
+                    if let album = AlbumDragPayload.album(in: text) {
+                        albumSpecs.append(album)
+                    } else {
+                        songIDs += text.components(separatedBy: .newlines)
+                            .compactMap { UUID(uuidString: $0.trimmingCharacters(in: .whitespaces)) }
+                    }
+                }
+            }
+            guard !songIDs.isEmpty || !fileURLs.isEmpty || !albumSpecs.isEmpty else { return false }
+            let state = appState
+            Task { @MainActor in
+                var resolvedIDs = songIDs
+                for spec in albumSpecs {
+                    resolvedIDs += await state.fetchTracksForAlbum(album: spec.title, albumArtist: spec.artist).map(\.id)
+                }
+                let tracks = await state.resolveFullTracks(ids: resolvedIDs)
+                if !tracks.isEmpty { state.appendToQueue(tracks) }
+                if !fileURLs.isEmpty { await state.importDroppedURLsToQueue(fileURLs) }
+            }
+            return true
+        }
+
+        // MARK: - Context Menu
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            menu.removeAllItems()
+            guard let tableView else { return }
+            let clicked = tableView.clickedRow
+            let idx = clicked >= 0 ? clicked : tableView.selectedRow
+            let queue = appState.queueTrackIDs
+            guard queue.indices.contains(idx) else { return }
+
+            let trackID = queue[idx]
+            let track = appState.queuedTrack(for: trackID)
+            menuTargetRow = idx
+            menuTargetTrack = track
+            menuPlaylists = appState.manualPlaylists
+
+            let playItem = NSMenuItem(title: String(localized: "Play Now"), action: #selector(menuPlayNow), keyEquivalent: "")
+            playItem.target = self
+            menu.addItem(playItem)
+
+            menu.addItem(.separator())
+
+            let moveUpItem = NSMenuItem(title: String(localized: "Move Up"), action: #selector(menuMoveUp), keyEquivalent: "")
+            moveUpItem.target = self
+            moveUpItem.isEnabled = idx > 0
+            menu.addItem(moveUpItem)
+
+            let moveDownItem = NSMenuItem(title: String(localized: "Move Down"), action: #selector(menuMoveDown), keyEquivalent: "")
+            moveDownItem.target = self
+            moveDownItem.isEnabled = idx + 1 < queue.count
+            menu.addItem(moveDownItem)
+
+            menu.addItem(.separator())
+
+            let stopTitle = appState.stopAfterTrackID == trackID
+                ? String(localized: "Clear Stop After This Track")
+                : String(localized: "Stop After This Track")
+            let stopItem = NSMenuItem(title: stopTitle, action: #selector(menuToggleStopAfter), keyEquivalent: "")
+            stopItem.target = self
+            menu.addItem(stopItem)
+
+            menu.addItem(.separator())
+
+            if let track {
+                let addSubmenu = NSMenu()
+                for (pIdx, playlist) in menuPlaylists.enumerated() {
+                    let item = NSMenuItem(title: playlist.name, action: #selector(menuAddToPlaylist(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.tag = pIdx
+                    addSubmenu.addItem(item)
+                }
+                if !menuPlaylists.isEmpty {
+                    addSubmenu.addItem(.separator())
+                }
+                let newPlaylistItem = NSMenuItem(
+                    title: String(localized: "New Playlist from Selection"),
+                    action: #selector(menuNewPlaylistFromTrack),
+                    keyEquivalent: ""
+                )
+                newPlaylistItem.target = self
+                addSubmenu.addItem(newPlaylistItem)
+
+                let addParent = NSMenuItem(title: String(localized: "Add to Playlist"), action: nil, keyEquivalent: "")
+                addParent.submenu = addSubmenu
+                menu.addItem(addParent)
+
+                let holding = menuPlaylists.enumerated().filter { $0.element.trackIDs.contains(track.id) }
+                if !holding.isEmpty {
+                    let showSubmenu = NSMenu()
+                    for (pIdx, playlist) in holding {
+                        let item = NSMenuItem(title: playlist.name, action: #selector(menuShowInPlaylist(_:)), keyEquivalent: "")
+                        item.target = self
+                        item.tag = pIdx
+                        showSubmenu.addItem(item)
+                    }
+                    let showParent = NSMenuItem(title: String(localized: "Show in Playlists"), action: nil, keyEquivalent: "")
+                    showParent.submenu = showSubmenu
+                    menu.addItem(showParent)
+                }
+
+                menu.addItem(.separator())
+
+                if !track.album.isEmpty {
+                    let goAlbum = NSMenuItem(title: String(localized: "Go to Album"), action: #selector(menuGoToAlbum), keyEquivalent: "")
+                    goAlbum.target = self
+                    menu.addItem(goAlbum)
+                }
+                let artist = SongPlacesMenu.artist(of: track)
+                if !artist.isEmpty {
+                    let goArtist = NSMenuItem(title: String(localized: "Go to Artist"), action: #selector(menuGoToArtist), keyEquivalent: "")
+                    goArtist.target = self
+                    menu.addItem(goArtist)
+                }
+
+                menu.addItem(.separator())
+
+                let revealItem = NSMenuItem(title: String(localized: "Reveal in Finder"), action: #selector(menuRevealInFinder), keyEquivalent: "")
+                revealItem.target = self
+                revealItem.isEnabled = !track.isOffline && !track.filePath.isEmpty
+                menu.addItem(revealItem)
+
+                menu.addItem(.separator())
+            }
+
+            let removeItem = NSMenuItem(title: String(localized: "Remove from Queue"), action: #selector(menuRemoveFromQueue), keyEquivalent: "")
+            removeItem.target = self
+            menu.addItem(removeItem)
+        }
+
+        @objc private func menuPlayNow() {
+            guard let idx = menuTargetRow, appState.queueTrackIDs.indices.contains(idx) else { return }
+            onPlayRow(idx)
+        }
+
+        @objc private func menuMoveUp() {
+            guard let idx = menuTargetRow,
+                  QueueRow.canMove(IndexSet(integer: idx), to: idx - 1, in: appState.queueTrackIDs.count) else { return }
+            appState.moveQueueItems(from: IndexSet(integer: idx), to: idx - 1)
+        }
+
+        @objc private func menuMoveDown() {
+            guard let idx = menuTargetRow,
+                  QueueRow.canMove(IndexSet(integer: idx), to: idx + 2, in: appState.queueTrackIDs.count) else { return }
+            appState.moveQueueItems(from: IndexSet(integer: idx), to: idx + 2)
+        }
+
+        @objc private func menuToggleStopAfter() {
+            guard let idx = menuTargetRow, appState.queueTrackIDs.indices.contains(idx) else { return }
+            appState.toggleStopAfterTrack(appState.queueTrackIDs[idx])
+        }
+
+        @objc private func menuAddToPlaylist(_ sender: NSMenuItem) {
+            guard let track = menuTargetTrack, menuPlaylists.indices.contains(sender.tag) else { return }
+            let playlistID = menuPlaylists[sender.tag].id
+            Task { await appState.addTracks([track.id], toManualPlaylist: playlistID) }
+        }
+
+        @objc private func menuNewPlaylistFromTrack() {
+            guard let track = menuTargetTrack else { return }
+            Task { await appState.createManualPlaylist(name: track.displayTitle, trackIDs: [track.id]) }
+        }
+
+        @objc private func menuShowInPlaylist(_ sender: NSMenuItem) {
+            guard menuPlaylists.indices.contains(sender.tag) else { return }
+            appState.navigate(to: .manualPlaylist(menuPlaylists[sender.tag].id))
+        }
+
+        @objc private func menuGoToAlbum() {
+            guard let track = menuTargetTrack else { return }
+            appState.goToAlbum(for: track)
+        }
+
+        @objc private func menuGoToArtist() {
+            guard let track = menuTargetTrack else { return }
+            appState.goToArtist(named: SongPlacesMenu.artist(of: track), otherwise: track.primaryArtist)
+        }
+
+        @objc private func menuRevealInFinder() {
+            guard let track = menuTargetTrack, !track.isOffline, !track.filePath.isEmpty else { return }
+            FinderIntegration.revealInFinder(tracks: [track])
+        }
+
+        @objc private func menuRemoveFromQueue() {
+            guard let idx = menuTargetRow, appState.queueTrackIDs.indices.contains(idx) else { return }
+            appState.removeQueueItem(at: idx)
+        }
+    }
+
+    private final class QueueRowCellView: NSTableCellView {
+        private static let gripImage = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)
+        private static let playingImage = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil)
+        private static let pausedImage = NSImage(systemSymbolName: "pause.fill", accessibilityDescription: nil)
+        private static let fallbackArtImage = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
+        private static let removeImage = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
+
+        private static let captionFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        private static let captionSemiboldFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        private static let captionMonoDigitFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        private static let caption2Font = NSFont.systemFont(ofSize: 10, weight: .regular)
+        private static let caption2MonoFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        private static let stopBadgeFont = NSFont.monospacedSystemFont(ofSize: 9, weight: .bold)
+
+        private let gripView = NSImageView()
+        private let indexContainer = NSView()
+        private let indexLabel = NSTextField(labelWithString: "")
+        private let playingIconView = NSImageView()
+        private var indexWidthConstraint: NSLayoutConstraint!
+
+        private let artworkBox = NSView()
+        private let artworkImageView = NSImageView()
+        private let artworkFallbackIcon = NSImageView()
+
+        private let titleLabel = NSTextField(labelWithString: "")
+        private let subtitleLabel = NSTextField(labelWithString: "")
+        private let textStack = NSStackView()
+
+        private let stopAfterContainer = NSView()
+        private let stopAfterLabel = NSTextField(labelWithString: "STOP AFTER")
+        private let formatLabel = NSTextField(labelWithString: "")
+        private let durationLabel = NSTextField(labelWithString: "")
+        private let removeButton = NSButton()
+
+        private var rowIndex: Int = 0
+        private var onRemove: ((Int) -> Void)?
+        private var currentArtworkKey: String? = nil
+        private var artworkTask: Task<Void, Never>? = nil
+
+        init(identifier: NSUserInterfaceItemIdentifier) {
+            super.init(frame: .zero)
+            self.identifier = identifier
+            setupViews()
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        deinit {
+            artworkTask?.cancel()
+        }
+
+        func cancelArtworkLoad() {
+            let hadInFlightTask = artworkTask != nil
+            artworkTask?.cancel()
+            artworkTask = nil
+            if hadInFlightTask || artworkImageView.image == nil {
+                currentArtworkKey = nil
+            }
+        }
+
+        override func prepareForReuse() {
+            super.prepareForReuse()
+            cancelArtworkLoad()
+        }
+
+        private func setupViews() {
+            let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
+
+            gripView.image = Self.gripImage?.withSymbolConfiguration(symbolConfig)
+            gripView.imageScaling = .scaleProportionallyDown
+            gripView.translatesAutoresizingMaskIntoConstraints = false
+            gripView.setAccessibilityElement(false)
+
+            indexContainer.translatesAutoresizingMaskIntoConstraints = false
+            indexLabel.font = Self.captionMonoDigitFont
+            indexLabel.alignment = .right
+            indexLabel.lineBreakMode = .byClipping
+            indexLabel.translatesAutoresizingMaskIntoConstraints = false
+
+            playingIconView.imageScaling = .scaleProportionallyDown
+            playingIconView.translatesAutoresizingMaskIntoConstraints = false
+            playingIconView.isHidden = true
+
+            indexContainer.addSubview(indexLabel)
+            indexContainer.addSubview(playingIconView)
+            indexWidthConstraint = indexContainer.widthAnchor.constraint(equalToConstant: 24)
+            NSLayoutConstraint.activate([
+                indexWidthConstraint,
+                indexLabel.trailingAnchor.constraint(equalTo: indexContainer.trailingAnchor),
+                indexLabel.leadingAnchor.constraint(equalTo: indexContainer.leadingAnchor),
+                indexLabel.centerYAnchor.constraint(equalTo: indexContainer.centerYAnchor),
+                playingIconView.trailingAnchor.constraint(equalTo: indexContainer.trailingAnchor),
+                playingIconView.centerYAnchor.constraint(equalTo: indexContainer.centerYAnchor),
+                playingIconView.widthAnchor.constraint(equalToConstant: 12),
+                playingIconView.heightAnchor.constraint(equalToConstant: 12)
+            ])
+
+            artworkBox.wantsLayer = true
+            artworkBox.layer?.cornerRadius = SKTokens.artworkRadius
+            artworkBox.layer?.masksToBounds = true
+            artworkBox.layer?.borderWidth = 0.5
+            artworkBox.translatesAutoresizingMaskIntoConstraints = false
+
+            artworkImageView.imageScaling = .scaleProportionallyUpOrDown
+            artworkImageView.translatesAutoresizingMaskIntoConstraints = false
+            artworkImageView.isHidden = true
+
+            artworkFallbackIcon.image = Self.fallbackArtImage?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 10, weight: .regular))
+            artworkFallbackIcon.imageScaling = .scaleProportionallyDown
+            artworkFallbackIcon.translatesAutoresizingMaskIntoConstraints = false
+
+            artworkBox.addSubview(artworkFallbackIcon)
+            artworkBox.addSubview(artworkImageView)
+            NSLayoutConstraint.activate([
+                artworkBox.widthAnchor.constraint(equalToConstant: 28),
+                artworkBox.heightAnchor.constraint(equalToConstant: 28),
+                artworkImageView.leadingAnchor.constraint(equalTo: artworkBox.leadingAnchor),
+                artworkImageView.trailingAnchor.constraint(equalTo: artworkBox.trailingAnchor),
+                artworkImageView.topAnchor.constraint(equalTo: artworkBox.topAnchor),
+                artworkImageView.bottomAnchor.constraint(equalTo: artworkBox.bottomAnchor),
+                artworkFallbackIcon.centerXAnchor.constraint(equalTo: artworkBox.centerXAnchor),
+                artworkFallbackIcon.centerYAnchor.constraint(equalTo: artworkBox.centerYAnchor)
+            ])
+
+            titleLabel.font = Self.captionFont
+            titleLabel.lineBreakMode = .byTruncatingTail
+            titleLabel.maximumNumberOfLines = 1
+            titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            subtitleLabel.font = Self.caption2Font
+            subtitleLabel.lineBreakMode = .byTruncatingTail
+            subtitleLabel.maximumNumberOfLines = 1
+            subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            textStack.orientation = .vertical
+            textStack.alignment = .leading
+            textStack.spacing = 1
+            textStack.addArrangedSubview(titleLabel)
+            textStack.addArrangedSubview(subtitleLabel)
+            textStack.translatesAutoresizingMaskIntoConstraints = false
+            textStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            stopAfterContainer.wantsLayer = true
+            stopAfterContainer.layer?.cornerRadius = 3
+            stopAfterContainer.layer?.backgroundColor = NSColor(SKTokens.braunSignalOrange).withAlphaComponent(0.12).cgColor
+            stopAfterContainer.translatesAutoresizingMaskIntoConstraints = false
+            stopAfterLabel.font = Self.stopBadgeFont
+            stopAfterLabel.textColor = NSColor(SKTokens.braunSignalOrange)
+            stopAfterLabel.translatesAutoresizingMaskIntoConstraints = false
+            stopAfterContainer.addSubview(stopAfterLabel)
+            NSLayoutConstraint.activate([
+                stopAfterLabel.leadingAnchor.constraint(equalTo: stopAfterContainer.leadingAnchor, constant: 5),
+                stopAfterLabel.trailingAnchor.constraint(equalTo: stopAfterContainer.trailingAnchor, constant: -5),
+                stopAfterLabel.topAnchor.constraint(equalTo: stopAfterContainer.topAnchor, constant: 1.5),
+                stopAfterLabel.bottomAnchor.constraint(equalTo: stopAfterContainer.bottomAnchor, constant: -1.5)
+            ])
+            stopAfterContainer.setContentHuggingPriority(.required, for: .horizontal)
+            stopAfterContainer.setContentCompressionResistancePriority(.required, for: .horizontal)
+            stopAfterContainer.isHidden = true
+
+            formatLabel.font = Self.caption2MonoFont
+            formatLabel.lineBreakMode = .byClipping
+            formatLabel.setContentHuggingPriority(.required, for: .horizontal)
+            formatLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+            formatLabel.translatesAutoresizingMaskIntoConstraints = false
+
+            durationLabel.font = Self.captionMonoDigitFont
+            durationLabel.alignment = .right
+            durationLabel.lineBreakMode = .byClipping
+            durationLabel.translatesAutoresizingMaskIntoConstraints = false
+            durationLabel.setContentHuggingPriority(.required, for: .horizontal)
+            durationLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+            removeButton.bezelStyle = .inline
+            removeButton.isBordered = false
+            removeButton.image = Self.removeImage?.withSymbolConfiguration(symbolConfig)
+            removeButton.imagePosition = .imageOnly
+            removeButton.toolTip = String(localized: "Remove from Queue")
+            removeButton.target = self
+            removeButton.action = #selector(handleRemove)
+            removeButton.translatesAutoresizingMaskIntoConstraints = false
+
+            let rowStack = NSStackView(views: [
+                gripView,
+                indexContainer,
+                artworkBox,
+                textStack,
+                stopAfterContainer,
+                formatLabel,
+                durationLabel,
+                removeButton
+            ])
+            rowStack.orientation = .horizontal
+            rowStack.alignment = .centerY
+            rowStack.spacing = 8
+            rowStack.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(rowStack)
+
+            NSLayoutConstraint.activate([
+                gripView.widthAnchor.constraint(equalToConstant: 10),
+                gripView.heightAnchor.constraint(equalToConstant: 10),
+                durationLabel.widthAnchor.constraint(equalToConstant: 44),
+                removeButton.widthAnchor.constraint(equalToConstant: 22),
+                removeButton.heightAnchor.constraint(equalToConstant: 22),
+                rowStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+                rowStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+                rowStack.centerYAnchor.constraint(equalTo: centerYAnchor)
+            ])
+        }
+
+        @objc private func handleRemove() {
+            onRemove?(rowIndex)
+        }
+
+        func configure(
+            rowIndex: Int,
+            indexColumnWidth: CGFloat,
+            track: Track?,
+            isCurrent: Bool,
+            isPlaying: Bool,
+            isStopAfter: Bool,
+            palette: SKTokens.Palette,
+            artworkCache: ArtworkImageCache,
+            database: LibraryDatabase,
+            artworkRevision: Int,
+            displayScale: CGFloat,
+            onRemove: @escaping (Int) -> Void
+        ) {
+            self.rowIndex = rowIndex
+            self.onRemove = onRemove
+
+            let inkColor = palette.inkNSColor
+            let secondaryInk = palette.secondaryInkNSColor
+            let tertiaryInk = NSColor(palette.tertiaryInk)
+            let accentColor = NSColor(palette.accent)
+
+            gripView.contentTintColor = tertiaryInk
+            indexWidthConstraint.constant = indexColumnWidth
+
+            if isCurrent {
+                indexLabel.isHidden = true
+                playingIconView.isHidden = false
+                let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
+                playingIconView.image = (isPlaying ? Self.playingImage : Self.pausedImage)?.withSymbolConfiguration(symbolConfig)
+                playingIconView.contentTintColor = accentColor
+            } else {
+                playingIconView.isHidden = true
+                indexLabel.isHidden = false
+                indexLabel.stringValue = "\(rowIndex + 1)"
+                indexLabel.textColor = tertiaryInk
+            }
+
+            let displayTitle = track?.displayTitle ?? String(localized: "Unknown Track")
+            titleLabel.stringValue = displayTitle
+            titleLabel.font = isCurrent ? Self.captionSemiboldFont : Self.captionFont
+            titleLabel.textColor = isCurrent ? accentColor : inkColor
+
+            let subtitle = [track?.artistDisplay, track?.album]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            subtitleLabel.stringValue = subtitle
+            subtitleLabel.textColor = secondaryInk
+            subtitleLabel.isHidden = subtitle.isEmpty
+
+            stopAfterContainer.isHidden = !isStopAfter
+            if let track {
+                formatLabel.isHidden = false
+                formatLabel.stringValue = track.formatBadge
+                formatLabel.textColor = secondaryInk
+                durationLabel.isHidden = false
+                durationLabel.stringValue = WorkbenchFormatters.duration(track.effectiveDurationSeconds)
+                durationLabel.textColor = secondaryInk
+            } else {
+                formatLabel.isHidden = true
+                durationLabel.isHidden = true
+            }
+
+            removeButton.contentTintColor = secondaryInk
+            removeButton.setAccessibilityLabel(String(localized: "Remove \(displayTitle) from queue"))
+
+            let artworkPlaceholderColor = palette.secondaryInkNSColor.withAlphaComponent(0.14)
+            let artworkBorderColor = palette.hairlineNSColor
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                artworkBox.layer?.backgroundColor = artworkPlaceholderColor.cgColor
+                artworkBox.layer?.borderColor = artworkBorderColor.cgColor
+            }
+            artworkFallbackIcon.contentTintColor = tertiaryInk
+
+            let bucketPx = ArtworkImageCache.bucketPixelSize(Int((28 * max(1.0, displayScale)).rounded()))
+            let hash = track?.artworkHash
+            let newKey = "\(hash ?? "")|\(bucketPx)|\(artworkRevision)"
+            if currentArtworkKey != newKey {
+                artworkTask?.cancel()
+                artworkTask = nil
+                currentArtworkKey = newKey
+
+                if let hash, !hash.isEmpty {
+                    if let cached = artworkCache.cachedThumbnail(hash: hash, maxPixelSize: bucketPx) {
+                        artworkImageView.image = cached
+                        artworkImageView.isHidden = false
+                        artworkFallbackIcon.isHidden = true
+                    } else {
+                        artworkImageView.image = nil
+                        artworkImageView.isHidden = true
+                        artworkFallbackIcon.isHidden = false
+                        let fallbackPath = track?.filePath
+                        let expectedKey = newKey
+                        artworkTask = Task { @MainActor [weak self] in
+                            let loaded = await artworkCache.loadThumbnail(
+                                hash: hash,
+                                maxPixelSize: bucketPx,
+                                database: database,
+                                fallbackFilePath: fallbackPath,
+                                cacheRawData: false
+                            )
+                            guard !Task.isCancelled, let self, self.currentArtworkKey == expectedKey else { return }
+                            if let loaded {
+                                self.artworkImageView.image = loaded
+                                self.artworkImageView.isHidden = false
+                                self.artworkFallbackIcon.isHidden = true
+                            }
+                        }
+                    }
+                } else {
+                    artworkImageView.image = nil
+                    artworkImageView.isHidden = true
+                    artworkFallbackIcon.isHidden = false
+                }
+            }
+        }
     }
 }

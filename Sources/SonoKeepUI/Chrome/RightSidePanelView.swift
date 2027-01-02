@@ -489,7 +489,8 @@ private struct RightPanelQueueView: View {
             }
         }
         .onDrop(of: DroppedSongs.songAndFileTypes, isTargeted: nil) { appState.queueDropped($0) }
-        .onChange(of: appState.queueTrackIDs) { _, queue in
+        .onChange(of: appState.queueMutationRevision) { _, _ in
+            let queue = appState.queueTrackIDs
             guard let (place, song) = selection, !queue.indices.contains(place) || queue[place] != song else { return }
             let places = queue.indices.filter { queue[$0] == song }
             selection = places.min { abs($0 - place) < abs($1 - place) }.map { ($0, song) }

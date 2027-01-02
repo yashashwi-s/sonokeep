@@ -1003,7 +1003,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Published cache of hydrated `Track` records for the active playback queue so Gallery, Focus,
     /// Transport Bar Up Next, and Play Queue render titles/artists/durations even when `tracksByID`
     /// is empty on a fresh-launch 10,000+ virtualized library.
-    @Published public internal(set) var queueTracksByID: [UUID: Track] = [:]
+    @Published public internal(set) var queueTracksByID: [UUID: Track] = [:] {
+        didSet { queueTracksHydrationRevision &+= 1 }
+    }
+    internal private(set) var queueTracksHydrationRevision: UInt64 = 0
     var queueHydrationTask: Task<Void, Never>?
     var inFlightQueueHydrationIDs: Set<UUID> = []
     var inFlightQueueHydrationBatchByID: [UUID: (token: UInt64, task: Task<Void, Never>)] = [:]
@@ -1899,7 +1902,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     internal func scheduleQueueTracksHydration(around focusIndex: Int? = nil) {
-        if primaryState != nil { return }
+        if let primary = primaryState {
+            if let focusIndex {
+                primary.scheduleQueueTracksHydration(around: focusIndex)
+            }
+            return
+        }
         _ = startQueueHydrationBatch(around: focusIndex)
     }
 
