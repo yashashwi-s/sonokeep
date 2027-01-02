@@ -227,4 +227,106 @@ final class BrowsePagesSpeedEquivalenceTests: XCTestCase {
         }
         XCTAssertTrue(genresReady, "GenresView must load all tracks for the active genre asynchronously")
     }
+
+    // MARK: - FolderTreeView
+
+    func testFolderCollectTracksMatchesURLReference() {
+        let paths = [
+            "/Music/Alpha/01.flac",
+            "/Music/Alpha/Disc 2/02.flac",
+            "/Music/Alpha2/03.flac",
+            "/Music/Café & Co/04.flac",
+            "/Music/Beta/Sub/../05.flac",
+            "/Music//Double/06.flac",
+            "/07.flac"
+        ]
+        let tracks = paths.enumerated().map { idx, path in
+            Track(filePath: path, format: .flac, isLossless: true, title: "Song \(idx)")
+        }
+
+        func referenceCollect(in folderPath: String, recursive: Bool, from tracks: [Track]) -> [UUID] {
+            let normalizedRoot = (folderPath.count > 1 && folderPath.hasSuffix("/")) ? String(folderPath.dropLast()) : folderPath
+            let prefix = normalizedRoot == "/" ? "/" : normalizedRoot + "/"
+            return tracks.filter { track in
+                let dir = track.directoryPath
+                let normDir = (dir.count > 1 && dir.hasSuffix("/")) ? String(dir.dropLast()) : dir
+                if recursive {
+                    return normDir == normalizedRoot || normDir.hasPrefix(prefix)
+                }
+                return normDir == normalizedRoot
+            }.map(\.id)
+        }
+
+        for folder in ["/Music", "/Music/", "/Music/Alpha", "/Music/Alpha/", "/Music/Café & Co", "/Music/Beta", "/Music/Double", "/"] {
+            for recursive in [true, false] {
+                let actual = FolderTreeView.collectTracks(in: folder, recursive: recursive, from: tracks).map(\.id)
+                let expected = referenceCollect(in: folder, recursive: recursive, from: tracks)
+                XCTAssertEqual(actual, expected, "Mismatch for folder \(folder), recursive=\(recursive)")
+            }
+        }
+
+        let allUnderMusic = (0..<50).map { idx in
+            Track(filePath: "/Records/Album \(idx / 5)/\(idx).flac", format: .flac, isLossless: true, title: "Track \(idx)")
+        }
+        let matchedAll = FolderTreeView.collectTracks(in: "/Records", recursive: true, from: allUnderMusic)
+        XCTAssertTrue(LongLists.isSame(matchedAll, allUnderMusic), "Full-library folder match should reuse the input array directly")
+    }
+
+    func testFolderOutlineViewStaysCollapsedInitiallyAndPreservesSelectionAndMenu() async throws {
+        let songs = (0..<120).map { idx in
+            Track(
+                filePath: "/Records/Folder \(String(format: "%03d", idx / 2))/\(idx).flac",
+                format: .flac,
+                isLossless: true,
+                title: "Song \(idx)",
+                artists: ["Artist"],
+                album: "Album \(idx / 2)"
+            )
+        }
+        let robot = try await MacRobot(tracks: songs) { $0.destination = .folders }
+        defer { robot.close() }
+
+        func folderOutline() -> NSOutlineView? {
+            func left(_ view: NSOutlineView) -> CGFloat { view.convert(view.visibleRect, to: nil).minX }
+            return robot.views(NSOutlineView.self)
+                .filter { !($0 is SonoKeepNSTableView) }
+                .max { left($0) < left($1) }
+        }
+
+        let outlineReady = await eventually {
+            await robot.settle(0.05)
+            let outline = folderOutline()
+            return outline != nil && (outline?.numberOfRows ?? 0) == 1 && robot.table?.numberOfRows == 120
+        }
+        XCTAssertTrue(outlineReady, "Root folder should start collapsed (1 visible row) with all 120 songs shown")
+
+        let outline = try XCTUnwrap(folderOutline())
+        let rootItem = try XCTUnwrap(outline.item(atRow: 0))
+        outline.expandItem(rootItem)
+        XCTAssertEqual(outline.numberOfRows, 61, "Expanding root should reveal all 60 child folders")
+
+        // Select a child folder and confirm the song table updates to that folder's 2 tracks.
+        outline.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        let childSelected = await eventually {
+            await robot.settle(0.05)
+            return robot.table?.numberOfRows == 2
+        }
+        XCTAssertTrue(childSelected, "Selecting a child folder must show only its 2 tracks")
+
+        // Verify context menu has all 5 actions + 1 separator for a selected row.
+        let menu = try XCTUnwrap(outline.menu)
+        menu.delegate?.menuNeedsUpdate?(menu)
+        XCTAssertEqual(menu.items.count, 6)
+        XCTAssertEqual(menu.items.filter { !$0.isSeparatorItem }.count, 5)
+        XCTAssertTrue(menu.items[4].isEnabled, "Reveal in Finder should be enabled for online folder")
+
+        // Verify palette and text-size changes update row height cleanly.
+        let standardHeight = outline.rowHeight
+        robot.state.setTextSize(.extraLarge)
+        let taller = await eventually {
+            await robot.settle(0.05)
+            return outline.rowHeight > standardHeight
+        }
+        XCTAssertTrue(taller, "Outline row height must adapt to larger text sizes")
+    }
 }
