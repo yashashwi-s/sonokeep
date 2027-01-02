@@ -4155,7 +4155,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Once a virtualized library is hydrated, keep `allTracks` & `tracksByID` strictly in sync with edits!
         // `Published` has no in-place access: writing one element copies the whole collection. Every
         // collection below is therefore changed in a local copy and assigned once.
-        let upsertedByID = Dictionary(upserted.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        var upsertedByID: [UUID: Track] = [:]
+        upsertedByID.reserveCapacity(upserted.count)
+        for track in upserted {
+            upsertedByID[track.id] = track
+        }
         let marksAlreadyApplied: Bool
         switch refresh {
         case .listeningMarks(saved: false):
@@ -4193,7 +4197,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let refreshedStats {
                 self.libraryStats = refreshedStats
             }
-            queueManager.updateTrackMetadata(upserted)
+            if isScanning && upserted.count > 100 && queueTrackIDs.isEmpty {
+                let queue = queueManager
+                Task.detached(priority: .utility) { queue.updateTrackMetadata(upserted) }
+            } else {
+                queueManager.updateTrackMetadata(upserted)
+            }
             publishLibraryDataRevision(after: refresh, marksAlreadyApplied: marksAlreadyApplied)
             if canUseVirtualizedMarksFastPath(for: refresh) {
                 if !marksAlreadyApplied {
@@ -4210,10 +4219,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             isShownAlready = upsertedByID.allSatisfy { tracksByID[$0.key] == $0.value }
         }
         if !isShownAlready {
+            let canAppendDirectly = songsByID.count == allTracks.count
+                && upsertedByID.count == upserted.count
+                && !upserted.contains { songsByID[$0.id] != nil }
             putIntoTracksByID(upsertedByID)
             patchQueueTracks(with: upsertedByID, queuedIDs: [])
             var patchedTracks = allTracks
-            Self.replaceTracks(in: &patchedTracks, with: upserted, appendingMissing: true)
+            if canAppendDirectly {
+                patchedTracks.append(contentsOf: upserted)
+            } else {
+                Self.replaceTracks(in: &patchedTracks, with: upserted, appendingMissing: true)
+            }
             var sorted: (songs: [Track], sort: TrackSortSpec, virtualTags: [VirtualTagDefinition], changed: [UUID: Track])?
             if refresh.changesOnlyMarks, patchedTracks.count == allTracks.count {
                 sorted = wholeList.map { (songs: $0.songs, sort: $0.sort, virtualTags: $0.virtualTags, changed: [:]) } ?? markedList
@@ -4223,7 +4239,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 sorted.changed.merge(upsertedByID) { _, new in new }
                 markedList = sorted
             }
-            queueManager.updateTrackMetadata(upserted)
+            if isScanning && upserted.count > 100 && queueTrackIDs.isEmpty {
+                let queue = queueManager
+                Task.detached(priority: .utility) { queue.updateTrackMetadata(upserted) }
+            } else {
+                queueManager.updateTrackMetadata(upserted)
+            }
         }
         if let updatedCurrent { currentTrack = updatedCurrent }
         if let refreshedStats {
@@ -4682,8 +4703,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
 
-        // Fast synchronous path for small libraries (<= 2,500 tracks)
-        if allTracks.count <= 2_500 {
+        // Fast synchronous path for small libraries (<= 2,500 tracks; <= 500 during an active scan so batches sort off-main)
+        let syncSortThreshold = isScanning ? 500 : 2_500
+        if allTracks.count <= syncSortThreshold {
             filterTask?.cancel()
             let computed = Self.computeFilteredTracks(
                 allTracks: allTracks,
@@ -9709,12 +9731,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         isFirstPlayableBatch: Bool
     ) {
         guard !batch.isEmpty else { return }
-        applyUpsertedTracks(batch.map { stored in
-            var track = stored
-            track.rating = ratingsBeingSaved[track.id] ?? track.rating
-            track.isLoved = heartsBeingSaved[track.id] ?? track.isLoved
-            return track
-        }, refreshedStats: refreshedStats)
+        let tracksToApply: [Track]
+        if ratingsBeingSaved.isEmpty && heartsBeingSaved.isEmpty {
+            tracksToApply = batch
+        } else {
+            tracksToApply = batch.map { stored in
+                var track = stored
+                track.rating = ratingsBeingSaved[track.id] ?? track.rating
+                track.isLoved = heartsBeingSaved[track.id] ?? track.isLoved
+                return track
+            }
+        }
+        applyUpsertedTracks(tracksToApply, refreshedStats: refreshedStats)
 
         if isFirstPlayableBatch {
             var closedOnboarding = false
