@@ -850,7 +850,7 @@ final class MobileEngineOpenPointsTests: XCTestCase {
             UserDefaults(suiteName: setup.suite)?.removePersistentDomain(forName: setup.suite)
         }
         let player = setup.player
-        await player.play(tracks: [one, two], startingAt: 0, startPaused: true)
+        await player.play(tracks: [one, two], startingAt: 0, sourceLabel: nil, elapsedSeconds: 0, startPaused: true)
         let isReady = await eventually { player.engine.decoderStream?.preloadedNextTrack?.id == two.id }
         XCTAssertTrue(isReady)
 
