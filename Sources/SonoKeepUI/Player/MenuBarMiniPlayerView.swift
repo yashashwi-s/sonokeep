@@ -145,7 +145,7 @@ public struct MenuBarMiniPlayerView: View {
                 .disabled(isEmptyUnplayable)
                 .help(liveRadio ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseAccessibilityLabel))
                 .accessibilityLabel(liveRadio ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseAccessibilityLabel))
-                .accessibilityValue(liveRadio ? String(localized: "Live") : playPauseAccessibilityValue)
+                .accessibilityValue(liveRadio ? String(localized: "LIVE") : playPauseAccessibilityValue)
 
                 Button {
                     Task { await appState.nextTrack() }
@@ -194,7 +194,7 @@ public struct MenuBarMiniPlayerView: View {
                     }
                     .buttonStyle(.plain)
                     .help(track.isLoved ? "Unlove Track" : "Love Track")
-                    .accessibilityLabel(track.isLoved ? "Loved" : "Love track")
+                    .accessibilityLabel(track.isLoved ? Track.lovedWord : String(localized: "Love track"))
                 }
             }
 
@@ -600,7 +600,7 @@ struct FloatingPlayerView: View {
             Button("Next") { Task { await state.nextTrack() } }
                 .disabled(skipDisabled)
             Toggle("Always on Top", isOn: state.listeningBinding(\.miniPlayerAlwaysOnTop))
-            Picker("Style", selection: state.listeningBinding(\.miniPlayerStyle)) {
+            Picker(String(localized: "miniPlayer.style", defaultValue: "Style"), selection: state.listeningBinding(\.miniPlayerStyle)) {
                 ForEach(StudioMiniPlayerStyle.allCases) { Text($0.displayName).tag($0) }
             }
             Picker("Position", selection: state.listeningBinding(\.miniPlayerDock)) {

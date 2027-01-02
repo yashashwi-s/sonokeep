@@ -924,7 +924,7 @@ public struct AmplitudeHistogramPanel: View {
             surface: surface,
             trailing: {
                 HStack(spacing: 8) {
-                    Text(shownNumber("Top 0.5 dB: A %.1f%% · B %.1f%%", ceilA, ceilB))
+                    Text("Top 0.5 dB: A \(shownNumber("%.1f%%", ceilA)) · B \(shownNumber("%.1f%%", ceilB))")
                         .font(.system(size: 10, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(ceilB > max(5.0, ceilA * 2.0) ? surface.editionB : surface.secondaryInk)

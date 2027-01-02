@@ -63,7 +63,7 @@ public struct MobileAppearanceSettingsView: View {
             Section {
                 MobileStagePreview(settings: studio.value)
                     .listRowInsets(EdgeInsets())
-                Picker("Studio", selection: $page) {
+                Picker(String(localized: "appearance.studio", defaultValue: "Studio"), selection: $page) {
                     ForEach(StudioPage.allCases.filter { isPad || $0 != .workspace }, id: \.self) { item in
                         Text(LocalizedStringKey(item.rawValue)).tag(item)
                     }

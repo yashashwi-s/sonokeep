@@ -244,7 +244,8 @@ public enum ImportWizardEngine {
         existingManualPlaylists: [ManualPlaylist] = [],
         existingSmartPlaylists: [SmartPlaylist] = [],
         existingFolders: [PlaylistFolder] = [],
-        options: AppleMusicIncrementalOptions = AppleMusicIncrementalOptions()
+        options: AppleMusicIncrementalOptions = AppleMusicIncrementalOptions(),
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> ImportDryRunSummary {
         // Strictly enforce manual artwork protection
         var enforcedOptions = options
@@ -257,7 +258,8 @@ public enum ImportWizardEngine {
             auxiliaryURLs: auxiliaryURLs,
             existingTracks: existingTracks,
             options: enforcedOptions,
-            pathRemappings: tupleRemappings
+            pathRemappings: tupleRemappings,
+            onProgress: onProgress
         )
         let result = AppleMusicIncrementalImporter.applyIncrementalImport(
             importedLibrary: incoming,
@@ -310,18 +312,22 @@ public enum ImportWizardEngine {
         auxiliaryURLs: [URL],
         existingTracks: [Track],
         options: AppleMusicIncrementalOptions,
-        pathRemappings: [(from: String, to: String)]
+        pathRemappings: [(from: String, to: String)],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)?
     ) throws -> ITunesImportResult {
         switch source {
         case .appleMusic:
-            return try ITunesLibraryImporter.importLibrary(from: primaryURL, sourceID: options.sourceID, pathRemappings: pathRemappings)
+            return try ITunesLibraryImporter.importLibrary(
+                from: primaryURL, sourceID: options.sourceID, pathRemappings: pathRemappings, onProgress: onProgress
+            )
 
         case .musicBee:
             let library = try MusicBeeImporter.importLibrary(
                 from: primaryURL,
                 sourceID: options.sourceID,
                 pathRemappings: pathRemappings,
-                additionalPlaylistURLs: auxiliaryURLs
+                additionalPlaylistURLs: auxiliaryURLs,
+                onProgress: onProgress
             )
             return ITunesImportResult(
                 tracks: library.tracks,
@@ -416,6 +422,8 @@ public struct ImportWizardSheet: View {
     /// A changed option starts a new preview while the one before may still run. Only the newest one counts.
     @State private var dryRunCount: Int = 0
     @State private var isApplyingImport: Bool = false
+    /// The preview or the import that runs now.
+    @State private var work: RunningWork.Item?
     @State private var applyCompletedMessage: String?
     @State private var errorMessage: String?
     /// Where the songs just imported lie, while SonoKeep may not read them.
@@ -473,6 +481,9 @@ public struct ImportWizardSheet: View {
         .frame(minWidth: 640, idealWidth: 700, minHeight: 480, idealHeight: 540)
         .background(palette.background)
         .tint(palette.buttonTint)
+        .onDisappear {
+            if isRunningDryRun { work?.counter.requestStop() }
+        }
         .onAppear {
             // If opened directly on Step 2 (Re-import Changes), trigger dry-run immediately
             if state.step == .changes && state.dryRunSummary == nil {
@@ -642,13 +653,8 @@ public struct ImportWizardSheet: View {
     private var changesStepView: some View {
         VStack(alignment: .leading, spacing: SKTokens.space16) {
             if isRunningDryRun {
-                HStack(spacing: SKTokens.space8) {
-                    ProgressView().controlSize(.small)
-                    Text("Computing dry-run diff from \(state.source.displayName)…")
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                }
-                .padding(.vertical, SKTokens.space24)
+                SheetWorkRow(item: $work)
+                    .padding(.vertical, SKTokens.space24)
             } else if let summary = state.dryRunSummary {
                 // Counts strip: Added / Changed / Removed + Playlists + Protected Art
                 HStack(spacing: SKTokens.space16) {
@@ -840,6 +846,9 @@ public struct ImportWizardSheet: View {
                 }
             }
             .skCard(padding: SKTokens.space12)
+
+            // A changed option compares everything again.
+            if isRunningDryRun { SheetWorkRow(item: $work) }
         }
     }
 
@@ -848,13 +857,8 @@ public struct ImportWizardSheet: View {
     private var applyStepView: some View {
         VStack(alignment: .leading, spacing: SKTokens.space16) {
             if isApplyingImport {
-                HStack(spacing: SKTokens.space8) {
-                    ProgressView().controlSize(.small)
-                    Text("Applying \(state.source.displayName) import into your library…")
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                }
-                .padding(.vertical, SKTokens.space24)
+                SheetWorkRow(item: $work)
+                    .padding(.vertical, SKTokens.space24)
             } else if let applyCompletedMessage {
                 VStack(alignment: .leading, spacing: SKTokens.space8) {
                     HStack(spacing: SKTokens.space8) {
@@ -1048,7 +1052,15 @@ public struct ImportWizardSheet: View {
         let run = dryRunCount
         isRunningDryRun = true
         errorMessage = nil
-        defer { if run == dryRunCount { isRunningDryRun = false } }
+        work?.counter.requestStop() // The preview from before, if it still runs.
+        let counter = WorkCounter()
+        work = RunningWork.Item(String(localized: "Computing dry-run diff from \(state.source.displayName)…"), counter: counter)
+        defer {
+            if run == dryRunCount {
+                isRunningDryRun = false
+                work = nil
+            }
+        }
 
         let source = state.source
         let aux = state.auxiliaryFileURLs
@@ -1068,12 +1080,18 @@ public struct ImportWizardSheet: View {
                     existingManualPlaylists: existingManual,
                     existingSmartPlaylists: existingSmart,
                     existingFolders: existingFolders,
-                    options: opts
+                    options: opts,
+                    onProgress: { try counter.count($0, of: $1) }
                 )
             }.value
+            try counter.throwIfStopped()
             if run == dryRunCount { state.dryRunSummary = summary }
         } catch where run != dryRunCount {
             return
+        } catch is CancellationError {
+            // Back to the file, where the preview can be started again.
+            state.dryRunSummary = nil
+            state.step = .source
         } catch {
             // The preview from before belongs to other files or options and must not be imported now.
             state.dryRunSummary = nil
@@ -1095,14 +1113,21 @@ public struct ImportWizardSheet: View {
         defer { appState.endWriteOperation() }
         isApplyingImport = true
         defer { isApplyingImport = false }
-        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
-        defer { appState.musicRoot.runningWork.end(work) }
+        let running = appState.musicRoot.runningWork
+        let counter = running.begin(String(localized: "Importing…"))
+        work = RunningWork.Item(String(localized: "Applying \(state.source.displayName) import into your library…"), counter: counter)
+        defer {
+            running.end(counter)
+            work = nil
+        }
 
         let options = importOptions
         let incoming = summary.incomingLibrary
 
         do {
-            let result = try await appState.mergeAndSaveImport(incoming, options: options) { try await $0.fetchAllTracks() }
+            let result = try await appState.mergeAndSaveImport(
+                incoming, options: options, onProgress: { try counter.count($0, of: $1) }, existingTracks: { try await $0.fetchAllTracks() }
+            )
             if state.source == .appleMusic {
                 // Only once everything is saved, or the next import would take unsaved songs for ones the user changed.
                 _ = try? AppleMusicImportBookmarkStore.shared.saveLastImportedXML(
@@ -1123,6 +1148,8 @@ public struct ImportWizardSheet: View {
                     return AppleMusicDirectLibraryImporter.computeCommonParentFolder(for: songs.map(\.filePath)) ?? URL(fileURLWithPath: "/")
                 }.value
             }
+        } catch is CancellationError {
+            state.goBack() // Nothing was saved. The button that starts it is there.
         } catch {
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete the library import."))
         }

@@ -1454,7 +1454,7 @@ public struct IPadNowPlayingSplitView<
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)
             .accessibilityLabel(track.isLoved ? "Remove from Loved" : "Love Song")
-            .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
+            .accessibilityValue(Track.lovedWord(track.isLoved))
         }
     }
 
@@ -1625,7 +1625,7 @@ public struct IPadNowPlayingSplitView<
                 .buttonStyle(.plain)
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel(track.isLoved ? "Remove from Loved" : "Love Song")
-                .accessibilityValue(track.isLoved ? "Loved" : "Not loved")
+                .accessibilityValue(Track.lovedWord(track.isLoved))
             }
         }
     }

@@ -106,7 +106,7 @@ public struct InspectorRawTagsDisclosureView: View {
                         if let frame = selectedFrame {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text("\(frame.displayIdentifierWithOccurrence) · \(frame.encodingLabel)")
+                                    Text("\(frame.displayIdentifierWithOccurrence) · \(frame.encodingText)")
                                         .font(.system(.caption2, design: .monospaced).weight(.semibold))
                                         .foregroundStyle(palette.ink)
                                     Spacer()
@@ -673,7 +673,7 @@ public struct RawTagsWorkbenchView: View {
                                         .lineLimit(2)
                                         .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
 
-                                    Text(frame.encodingLabel)
+                                    Text(frame.encodingText)
                                         .font(SKTokens.captionFont(textSize))
                                         .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(1)
@@ -1134,5 +1134,12 @@ public struct RawTagReviewChangesSheet: View {
         case .add: return palette.accentText
         case .delete: return palette.criticalTextColor
         }
+    }
+}
+
+private extension RawTagInspectorFrame {
+    /// The report that can be saved stays in English, so the word is translated only here.
+    var encodingText: String {
+        encodingLabel == "Binary" ? String(localized: "tag.binary", defaultValue: "Binary") : encodingLabel
     }
 }

@@ -969,7 +969,7 @@ public struct AlbumDetailView: View {
                         Image(systemName: "heart.fill")
                             .font(.caption)
                             .foregroundStyle(palette.accentColor)
-                            .accessibilityLabel("Loved")
+                            .accessibilityLabel(Track.lovedWord)
                     }
 
                     let stars = MobileLibraryFormatting.stars(fromRating: track.rating)

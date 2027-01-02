@@ -780,7 +780,7 @@ public struct LibraryHealthView: View {
                 HStack(spacing: 8) {
                     Text("").frame(width: 18)
                     Text("Track / Paths").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Match").frame(width: 120, alignment: .leading)
+                    Text(String(localized: "health.match", defaultValue: "Match")).frame(width: 120, alignment: .leading)
                     Text("Confidence").frame(width: 100, alignment: .trailing)
                 }
                 .font(.caption2.weight(.semibold))

@@ -1083,7 +1083,7 @@ public struct ImportExportView: View {
     /// Merges a library that was already read. The folder change is applied here and only here: applied twice,
     /// "/Volumes/Music" to "/Volumes/Music SSD" would end up as "/Volumes/Music SSD SSD".
     private func importLibrary(
-        _ library: ITunesImportResult, remapFrom: String, remapTo: String
+        _ library: ITunesImportResult, remapFrom: String, remapTo: String, work: WorkCounter
     ) async throws -> IncrementalImportApplyResult {
         var library = library
         if !remapFrom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1097,7 +1097,7 @@ public struct ImportExportView: View {
                 }
             }.value
         }
-        return try await appState.importLibrary(library)
+        return try await appState.importLibrary(library) { try work.count($0, of: $1) }
     }
 
     /// What changed in this library, not how much the file holds: imported a second time, nothing does.
@@ -1131,13 +1131,20 @@ public struct ImportExportView: View {
 
         isParsingITunes = true
         Task {
-            defer { isParsingITunes = false }
+            let running = appState.musicRoot.runningWork
+            let work = running.begin(String(localized: "Reading \(url.lastPathComponent)…"))
+            defer {
+                isParsingITunes = false
+                running.end(work)
+            }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try ITunesLibraryImporter.importLibrary(from: url)
+                    try ITunesLibraryImporter.importLibrary(from: url) { try work.count($0, of: $1) }
                 }.value
                 itunesFilePath = url.path
                 itunesPreview = result
+            } catch is CancellationError {
+                return // Nothing was changed, and the button is there again.
             } catch {
                 errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not read Library.xml."))
             }
@@ -1149,16 +1156,18 @@ public struct ImportExportView: View {
         errorBanner = nil
         statusBanner = nil
         defer { isImportingITunes = false }
-        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"))
         defer { appState.musicRoot.runningWork.end(work) }
 
         do {
-            let result = try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo)
+            let result = try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo, work: work)
             let summary = importSummary(result, warningsBefore: parsed.warnings)
             statusBanner = summary
             sayWhetherAFolderIsMissing(for: result, of: parsed, after: summary)
             appState.showToast(String(localized: "Apple Music Import Complete"), detail: summary)
             itunesPreview = nil
+        } catch is CancellationError {
+            statusBanner = String(localized: "Stopped. Everything is as it was before.")
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not import Apple Music library."))
         }
@@ -1197,17 +1206,19 @@ public struct ImportExportView: View {
         errorBanner = nil
         statusBanner = nil
         defer { isImportingSwinsian = false }
-        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"))
         defer { appState.musicRoot.runningWork.end(work) }
 
         do {
             let library = ITunesImportResult(tracks: parsed.tracks, manualPlaylists: parsed.manualPlaylists, warnings: parsed.warnings)
-            let result = try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo)
+            let result = try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo, work: work)
             let summary = importSummary(result, warningsBefore: parsed.warnings)
             statusBanner = summary
             sayWhetherAFolderIsMissing(for: result, of: library, after: summary)
             appState.showToast(String(localized: "Swinsian Import Complete"), detail: summary)
             swinsianPreview = nil
+        } catch is CancellationError {
+            statusBanner = String(localized: "Stopped. Everything is as it was before.")
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not import Swinsian library."))
         }

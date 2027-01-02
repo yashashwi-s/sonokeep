@@ -1072,7 +1072,7 @@ public struct DuplicateQualityMatrixView: View {
             Divider()
 
             matrixRowLabel(String(localized: "Format"))
-            matrixRowLabel(String(localized: "Resolution"))
+            matrixRowLabel(String(localized: "sound.resolution", defaultValue: "Resolution"))
             matrixRowLabel(String(localized: "Integrity"))
             matrixRowLabel("DR")
             matrixRowLabel(String(localized: "Tags"))

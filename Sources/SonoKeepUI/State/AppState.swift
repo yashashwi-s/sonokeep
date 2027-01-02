@@ -9856,19 +9856,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     /// Merges a library read from another player into this one and saves it. Songs are matched in the database, because
-    /// a large library is never loaded as a whole.
+    /// a large library is never loaded as a whole. `onProgress` hears how many songs are saved and how many there are. When it
+    /// throws, nothing is saved.
     @discardableResult
     public func importLibrary(
         _ library: ITunesImportResult,
-        options: AppleMusicIncrementalOptions = AppleMusicIncrementalOptions()
+        options: AppleMusicIncrementalOptions = AppleMusicIncrementalOptions(),
+        onProgress: (@Sendable (_ done: Int, _ total: Int) throws -> Void)? = nil
     ) async throws -> IncrementalImportApplyResult {
         if let primary = primaryState {
-            return try await primary.importLibrary(library, options: options)
+            return try await primary.importLibrary(library, options: options, onProgress: onProgress)
         }
         // Matched against this library, so it must not be saved into another one.
         guard beginWriteOperation() else { throw SonoKeepError.databaseError(String(localized: "Library switch in progress.")) }
         defer { endWriteOperation() }
-        return try await mergeAndSaveImport(library, options: options) { database in
+        return try await mergeAndSaveImport(library, options: options, onProgress: onProgress) { database in
             let known = Array(try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath)).values)
             // Songs that are not where the other player has them can be anywhere in this library.
             return known.count < library.tracks.count ? try await database.fetchAllTracks() : known
@@ -9880,10 +9882,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     func mergeAndSaveImport(
         _ library: ITunesImportResult,
         options: AppleMusicIncrementalOptions,
+        onProgress: (@Sendable (_ done: Int, _ total: Int) throws -> Void)? = nil,
         existingTracks: @Sendable (LibraryDatabase) async throws -> [Track]
     ) async throws -> IncrementalImportApplyResult {
         if let primary = primaryState {
-            return try await primary.mergeAndSaveImport(library, options: options, existingTracks: existingTracks)
+            return try await primary.mergeAndSaveImport(library, options: options, onProgress: onProgress, existingTracks: existingTracks)
         }
         var attempt = 1
         while true {
@@ -9901,14 +9904,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     options: options
                 )
             }.value
-            if try await saveLibraryImport(result, ifWriteCountIs: writes) { return result }
+            if try await saveLibraryImport(result, ifWriteCountIs: writes, onProgress: onProgress) { return result }
             attempt += 1
         }
     }
 
     /// Saves the outcome of an import, all of it or nothing. An error reaches the caller, so an incomplete import is never
     /// reported as done. False when something else was saved since `writes`; then nothing is.
-    private func saveLibraryImport(_ result: IncrementalImportApplyResult, ifWriteCountIs writes: Int?) async throws -> Bool {
+    private func saveLibraryImport(
+        _ result: IncrementalImportApplyResult, ifWriteCountIs writes: Int?,
+        onProgress: (@Sendable (_ done: Int, _ total: Int) throws -> Void)?
+    ) async throws -> Bool {
         let sources = self.sources
         let changed = await Task.detached(priority: .userInitiated) {
             (result.addedTracks + result.updatedTracks).map { track in
@@ -9928,7 +9934,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             folders: diff.newFolders,
             manualPlaylists: diff.newPlaylists + diff.updatedPlaylists.map(\.resultingPlaylist),
             smartPlaylists: diff.newSmartPlaylists + diff.updatedSmartPlaylists.map(\.resultingPlaylist),
-            ifWriteCountIs: writes
+            ifWriteCountIs: writes,
+            onProgress: onProgress.map { report in { try report($0, changed.count) } }
         ) else { return false }
         // A scan that runs has read songs that were not in the library for this comparison, so now they are there twice. The
         // next one makes one song of each.
@@ -9944,10 +9951,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     @discardableResult
     public func applyAppleMusicDirectImport(
-        _ preview: AppleMusicDirectImportResult
+        _ preview: AppleMusicDirectImportResult,
+        onProgress: (@Sendable (_ done: Int, _ total: Int) throws -> Void)? = nil
     ) async throws -> AppleMusicImportMergeSummary {
         let imported = preview.importResult
-        let result = try await importLibrary(imported)
+        let result = try await importLibrary(imported, onProgress: onProgress)
         return AppleMusicImportMergeSummary(
             addedNewCount: result.addedTracks.count,
             mergedExistingCount: result.matchedTrackIDs.count,

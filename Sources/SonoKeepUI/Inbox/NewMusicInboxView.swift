@@ -810,6 +810,23 @@ public final class InboxSessionStore: ObservableObject {
         inboxService.lastFiling(inLibrary: appState.openLibraryKey) != nil
     }
 
+    /// Reads the songs in `folders`. Archives stay as they are. Nothing in the folders changes, so it can be stopped at any time.
+    func scan(
+        _ folders: [URL], libraryRoot: URL, pattern: String, existingTracks: [Track], work: WorkCounter
+    ) async throws -> InboxScanResult {
+        let service = inboxService
+        return try await Task.detached(priority: .utility) {
+            try service.scan(
+                watchFolders: folders,
+                libraryRoot: libraryRoot,
+                organizePattern: pattern,
+                existingLibraryTracks: existingTracks,
+                autoExtractZips: false,
+                onProgress: { try work.count($0, of: $1) }
+            )
+        }.value
+    }
+
     /// Moves the albums into the open library and gives Edit > Undo the way back. False when files are being moved already.
     @discardableResult
     func file(
@@ -856,10 +873,12 @@ public final class InboxSessionStore: ObservableObject {
         let mark = FilingMark(filing)
         filingMarks.add(mark)
         // The undo manager does not keep its target alive; the closure does.
-        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak appState] _ in
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak appState, weak undoManager] _ in
             guard let self, let appState else { return }
             Task { @MainActor in
-                _ = await self.undoLastFiling(appState: appState, filing: mark.filing)
+                let isStopped = await self.takeBackFiling(appState: appState, filing: mark.filing).isStopped
+                // Stopped, it is still to undo.
+                if isStopped { self.registerUndo(of: mark.filing, appState: appState, undoManager: undoManager) }
             }
         }
         undoManager.setActionName(String(localized: "File Albums into Library"))
@@ -915,11 +934,16 @@ public final class InboxSessionStore: ObservableObject {
     /// The last filing of the open library, or only `filing` if it is one of that library.
     @discardableResult
     public func undoLastFiling(appState: AppState, filing: UUID? = nil) async -> (undoneCount: Int, error: String?) {
+        let result = await takeBackFiling(appState: appState, filing: filing)
+        return (result.undoneCount, result.error)
+    }
+
+    private func takeBackFiling(appState: AppState, filing: UUID?) async -> (undoneCount: Int, error: String?, isStopped: Bool) {
         // A second click on the button would take back the filing before, too. Edit > Undo names its filing, so it waits.
-        guard !isMovingFiles || filing != nil else { return (0, nil) }
+        guard !isMovingFiles || filing != nil else { return (0, nil, false) }
         while isMovingFiles { try? await Task.sleep(for: .milliseconds(20)) }
         guard appState.beginWriteOperation() else {
-            return (0, String(localized: "Cannot organize files while a library switch is in progress."))
+            return (0, String(localized: "Cannot organize files while a library switch is in progress."), false)
         }
         isMovingFiles = true
         defer { isMovingFiles = false }
@@ -941,24 +965,30 @@ public final class InboxSessionStore: ObservableObject {
         let service = inboxService
         let policy = appState.preferences.tagWritePolicy
         let library = appState.openLibraryKey
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Undoing “\(String(localized: "File Albums into Library"))”…"))
+        defer { running.end(work) }
         do {
             let undone = try await Task.detached(priority: .userInitiated) {
-                try service.undoLastFiling(policy: policy, library: library, filing: filing)
+                try service.undoLastFiling(policy: policy, library: library, filing: filing) { try work.count($0, of: $1) }
             }.value
-            guard !undone.isEmpty else { return (0, nil) }
+            guard !undone.isEmpty else { return (0, nil, false) }
             await finalizeUndoneTransactions(undone, appState: appState)
             let message = String(localized: "Restored \(countText(undone.count, "album")) back to Inbox.")
             appState.showToast(String(localized: "Undo Filing"), detail: message)
-            return (undone.count, nil)
+            return (undone.count, nil, false)
+        } catch is CancellationError {
+            appState.showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
+            return (0, nil, true)
         } catch let partial as NewMusicInboxService.PartialUndoError {
             await finalizeUndoneTransactions(partial.undoneTransactions, appState: appState)
             let message = UserFacingErrorFormatter.format(partial.underlyingError, fallback: String(localized: "Could not undo the last filing."))
             appState.showToast(String(localized: "Undo Failed"), detail: message, isError: true)
-            return (partial.undoneTransactions.filter(\.isUndone).count, message)
+            return (partial.undoneTransactions.filter(\.isUndone).count, message, false)
         } catch {
             let message = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not undo the last filing."))
             appState.showToast(String(localized: "Undo Failed"), detail: message, isError: true)
-            return (0, message)
+            return (0, message, false)
         }
     }
 
@@ -1017,8 +1047,6 @@ public struct NewMusicInboxView: View {
 
     @ObservedObject private var sessionStore = InboxSessionStore.shared
 
-    private var inboxService: NewMusicInboxService { sessionStore.inboxService }
-
     @State private var albumGroups: [InboxAlbumGroup] = []
     @State private var pendingArchives: [PendingInboxZipArchive] = []
     /// By `InboxSessionStore.dismissalKey`.
@@ -1033,6 +1061,8 @@ public struct NewMusicInboxView: View {
     @State private var sidecarDimensionCache: [URL: Int] = [:]
 
     @State private var isScanning: Bool = false
+    @State private var scanWork: WorkCounter?
+    @State private var scanWasStopped: Bool = false
     /// Only the newest scan counts: an older one still lists what was filed meanwhile.
     @State private var scanNumber = 0
     @State private var ruleScanTask: Task<Void, Never>?
@@ -1371,7 +1401,7 @@ public struct NewMusicInboxView: View {
         } else if visibleAlbumGroups.isEmpty && pendingArchives.isEmpty && !isScanning {
             // Empty State 2: Configured but empty (tertiaryInk, NO button per §3)
             VStack {
-                Text("Inbox clear.")
+                Text(scanWasStopped ? "Scan Stopped" : "Inbox clear.")
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.tertiaryInk)
             }
@@ -2072,6 +2102,8 @@ public struct NewMusicInboxView: View {
         let rawPaths = appState.preferences.inboxWatchFolders
         scanNumber += 1
         let number = scanNumber
+        scanWork?.requestStop() // The scan from before, if it still runs.
+        scanWasStopped = false
         guard !rawPaths.isEmpty else {
             isScanning = false
             albumGroups = []
@@ -2082,7 +2114,16 @@ public struct NewMusicInboxView: View {
 
         isScanning = true
         errorMessage = nil
-        defer { if number == scanNumber { isScanning = false } }
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Scanning watch folders…"))
+        scanWork = work
+        defer {
+            running.end(work)
+            if number == scanNumber {
+                isScanning = false
+                scanWork = nil
+            }
+        }
 
         let resolved = sessionStore.resolveScopedURLs(for: rawPaths)
         defer {
@@ -2095,7 +2136,6 @@ public struct NewMusicInboxView: View {
         let staged = sessionStore.extractedStagingDirs
         let pattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
         let libRoot = previewLibraryRootURL
-        let service = inboxService
 
         do {
             let contents = await Task.detached(priority: .utility) { InboxSessionStore.contents(of: folders) }.value
@@ -2111,15 +2151,9 @@ public struct NewMusicInboxView: View {
                 options: [.skipsHiddenFiles]
             ))?.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true } ?? []
             let scanTargets = Array(Set(folders + staged + persistedStaged))
-            let result = try await Task.detached(priority: .utility) {
-                try service.scan(
-                    watchFolders: scanTargets,
-                    libraryRoot: libRoot,
-                    organizePattern: pattern,
-                    existingLibraryTracks: existingTracks,
-                    autoExtractZips: false
-                )
-            }.value
+            let result = try await sessionStore.scan(
+                scanTargets, libraryRoot: libRoot, pattern: pattern, existingTracks: existingTracks, work: work
+            )
             guard number == scanNumber else { return }
 
             pendingArchives = sessionStore.notUnpacked(zips)
@@ -2184,6 +2218,8 @@ public struct NewMusicInboxView: View {
             }
         } catch {
             guard number == scanNumber else { return }
+            // What was listed before stays. Rescan starts it again.
+            if error is CancellationError { return scanWasStopped = true }
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not scan Inbox watch folders."))
         }
     }
@@ -2283,8 +2319,7 @@ public struct NewMusicInboxView: View {
             guard try await sessionStore.file(
                 ready, to: destinationRoot, pattern: pattern, appState: appState, undoManager: undoManager,
                 onProgress: { filed, total in
-                    try work.throwIfStopped()
-                    work.set(done: filed, total: total)
+                    try work.count(filed, of: total)
                 }
             ) else { return }
 

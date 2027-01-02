@@ -1043,7 +1043,7 @@ public struct TagWorkbenchView: View {
 
                 Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                     GridRow {
-                        Text("Pattern:")
+                        Text(String(localized: "regex.pattern", defaultValue: "Pattern:"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         TextField(#"e.g. \s*\(Remastered(?: \d{4})?\)"#, text: $regexPattern)

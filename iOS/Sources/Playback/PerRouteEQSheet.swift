@@ -779,7 +779,7 @@ struct ParametricFilterRow: View {
         let upper = EQPlotGeometry.maxEditableFrequencyHz(sampleRate: sampleRate)
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Enable Band", isOn: $band.isEnabled).frame(minHeight: 44)
-            Picker("Filter", selection: $band.filterType) {
+            Picker(String(localized: "eq.filter", defaultValue: "Filter"), selection: $band.filterType) {
                 ForEach(EQFilterType.allCases, id: \.self) { type in
                     Text(type.mobileFilterName).tag(type)
                 }

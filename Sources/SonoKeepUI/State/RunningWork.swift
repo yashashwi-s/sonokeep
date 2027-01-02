@@ -43,6 +43,12 @@ final class WorkCounter: Sendable, Identifiable {
         try throwIfStopped()
         set(done: index)
     }
+
+    /// The same for work that only learns on the way how much there is.
+    func count(_ done: Int, of total: Int) throws {
+        try throwIfStopped()
+        set(done: done, total: total)
+    }
 }
 
 /// Everything long that runs now, for the strip at the bottom of every window. Windows share the one of the first window.
@@ -55,6 +61,19 @@ final class RunningWork: ObservableObject {
         let canStop: Bool
         let startedAt: Date
         var isStopping: Bool = false
+
+        init(id: UUID, title: String, counter: WorkCounter, canStop: Bool, startedAt: Date) {
+            self.id = id
+            self.title = title
+            self.counter = counter
+            self.canStop = canStop
+            self.startedAt = startedAt
+        }
+
+        /// For a sheet, which shows its work itself.
+        init(_ title: String, counter: WorkCounter = WorkCounter()) {
+            self.init(id: counter.id, title: title, counter: counter, canStop: true, startedAt: Date())
+        }
     }
 
     /// Work a page must recognise again when somebody comes back to it.
@@ -69,6 +88,9 @@ final class RunningWork: ObservableObject {
 
     /// In the order it was started.
     @Published private(set) var shown: [Item] = []
+
+    /// Tests watch and stop work that is over before it is shown.
+    var onBeginForTesting: (@MainActor (WorkCounter) -> Void)?
 
     private var waiting: [UUID: Item] = [:]
     private var onStop: [UUID: @MainActor () -> Void] = [:]
@@ -92,6 +114,7 @@ final class RunningWork: ObservableObject {
             try? await Task.sleep(for: .seconds(Self.quietTime))
             self?.show(id)
         }
+        onBeginForTesting?(counter)
         return counter
     }
 

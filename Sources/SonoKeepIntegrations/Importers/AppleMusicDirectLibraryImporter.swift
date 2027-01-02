@@ -527,28 +527,31 @@ public enum AppleMusicDirectLibraryImporter {
     }
 
     /// Imports from a Music.app / iTunes `Library.xml` file while applying the same local vs cloud-only vs DRM
-    /// classification and pre-import breakdown as direct `ITLibrary` import.
+    /// classification and pre-import breakdown as direct `ITLibrary` import. `onProgress` as in `ITunesLibraryImporter`.
     public static func importFromXML(
         from xmlURL: URL,
         sourceID: UUID? = nil,
-        pathRemappings: [(from: String, to: String)] = []
+        pathRemappings: [(from: String, to: String)] = [],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> AppleMusicDirectImportResult {
         guard FileManager.default.fileExists(atPath: xmlURL.path) else {
             throw SonoKeepError.fileNotFound(xmlURL.path)
         }
         let data = try Data(contentsOf: xmlURL)
-        return try importFromXML(data: data, sourceID: sourceID, pathRemappings: pathRemappings)
+        return try importFromXML(data: data, sourceID: sourceID, pathRemappings: pathRemappings, onProgress: onProgress)
     }
 
     public static func importFromXML(
         data: Data,
         sourceID: UUID? = nil,
-        pathRemappings: [(from: String, to: String)] = []
+        pathRemappings: [(from: String, to: String)] = [],
+        onProgress: ((_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> AppleMusicDirectImportResult {
         var xmlResult = try ITunesLibraryImporter.importLibrary(
             data: data,
             sourceID: sourceID,
-            pathRemappings: pathRemappings
+            pathRemappings: pathRemappings,
+            onProgress: onProgress
         )
 
         var breakdown = AppleMusicDirectImportBreakdown()

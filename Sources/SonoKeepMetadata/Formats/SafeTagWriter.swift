@@ -669,11 +669,15 @@ public final class SafeTagWriter: Sendable {
 
     /// Restores all possible moves and snapshots in a transaction, collecting per-track errors without aborting remaining items.
     /// `editedTracks` are the library rows as the edit left them. They tell what it changed when its backup is no longer kept.
+    ///
+    /// `onProgress` hears how many files are done and how many there are: first those that move back, then those that get
+    /// their tags back. When it throws while files move, they return to where they were and the same error is thrown. Once
+    /// tags are written the restore goes on to its end.
     public func restoreTransactionCollectingErrors(
         _ transaction: TagEditTransaction,
         policy: TagWritePolicy,
         editedTracks: [UUID: Track] = [:],
-        onProgress: (@Sendable (Int) -> Void)? = nil
+        onProgress: (@Sendable (_ done: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> RestoreTransactionResult {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Cannot restore transaction '\(transaction.operationName)' while in read-only mode"))
@@ -687,11 +691,23 @@ public final class SafeTagWriter: Sendable {
         var remappedPaths: [String: String] = [:]
         /// Old names of songs that did not come back, and where they still are. A file that has such a name now is another one.
         var notBack: [String: URL] = [:]
-        for move in transaction.fileMoves.reversed() {
+        /// What moved here, in case somebody stops it.
+        var movedBack: [FileMoveRecord] = []
+        var newDirs: [URL] = []
+        let moveCount = transaction.fileMoves.count
+        // The tags of a song that was only moved are right already.
+        let fileCount = moveCount + transaction.snapshots.count { moveCount == 0 || $0.rawTagBackupPath != nil }
+        for (index, move) in transaction.fileMoves.reversed().enumerated() {
+            do {
+                try onProgress?(index, fileCount)
+            } catch {
+                throw FileOrganizer.puttingBack(movedBack, newDirs: newDirs, after: error)
+            }
             let currentURL = URL(fileURLWithPath: move.destinationPath)
             let originalURL = URL(fileURLWithPath: move.sourcePath)
             do {
                 if fm.fileExists(atPath: currentURL.path) && currentURL.path != originalURL.path {
+                    newDirs += FileOrganizer.missingDirectories(upTo: originalURL.deletingLastPathComponent(), fileManager: fm)
                     try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                     if Self.isSameFilesystemItem(currentURL, originalURL) {
                         // #2: NEVER use .sktmp or a sweeper-matched name for the only live copy of a song during case-only rename.
@@ -715,6 +731,11 @@ public final class SafeTagWriter: Sendable {
                         try FileOrganizer.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
                         remappedPaths[currentURL.path] = originalURL.path
                     }
+                    movedBack.append(FileMoveRecord(
+                        trackID: move.trackID,
+                        sourcePath: currentURL.path,
+                        destinationPath: remappedPaths[currentURL.path] ?? originalURL.path
+                    ))
                 } else if Self.isOnMissingDrive(currentURL) {
                     mayWorkLater = true
                     notBack[move.sourcePath] = currentURL
@@ -731,8 +752,10 @@ public final class SafeTagWriter: Sendable {
 
         // 2. Restore each snapshot (preferring .sktagbak tag-region splice or full backup, else rewriting previousTrack tags)
         var restoredTracks: [Track] = []
-        for (index, snapshot) in transaction.snapshots.reversed().enumerated() {
-            onProgress?(index)
+        var filesDone = moveCount
+        for snapshot in transaction.snapshots.reversed() {
+            try? onProgress?(filesDone, fileCount)
+            if moveCount == 0 || snapshot.rawTagBackupPath != nil { filesDone += 1 }
             let resolvedPath = remappedPaths[snapshot.filePath] ?? snapshot.filePath
             let targetURL = URL(fileURLWithPath: resolvedPath)
             do {
@@ -812,6 +835,8 @@ public final class SafeTagWriter: Sendable {
                 collectedErrors.append("\(targetURL.lastPathComponent): \(error.localizedDescription)")
             }
         }
+
+        try? onProgress?(fileCount, fileCount)
 
         if collectedErrors.isEmpty {
             markTransactionRestored(transaction.id)

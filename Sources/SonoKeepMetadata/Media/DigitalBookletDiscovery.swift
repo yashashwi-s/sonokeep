@@ -36,7 +36,7 @@ public enum DigitalBookletAssetKind: String, Codable, CaseIterable, Sendable, Ha
         case .tray: return String(localized: "Tray")
         case .backCover: return String(localized: "Back Cover")
         case .discMedia: return String(localized: "Disc Media")
-        case .scan: return String(localized: "Scan")
+        case .scan: return String(localized: "booklet.scan", defaultValue: "Scan")
         }
     }
 }

@@ -81,3 +81,10 @@ public func movementName(_ name: String, besideNumber number: Int?) -> String {
     }
     return name
 }
+
+extension Track {
+    /// For the heart of one song. The list of them has the plural in many languages.
+    public static var lovedWord: String { String(localized: "song.loved", defaultValue: "Loved") }
+
+    public static func lovedWord(_ isLoved: Bool) -> String { isLoved ? lovedWord : String(localized: "Not loved") }
+}

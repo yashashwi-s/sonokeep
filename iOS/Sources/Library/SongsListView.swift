@@ -1365,7 +1365,7 @@ public struct SongsListView: View {
                 Image(systemName: "heart.fill")
                     .font(.caption2)
                     .foregroundStyle(palette.accentColor)
-                    .accessibilityLabel("Loved")
+                    .accessibilityLabel(Track.lovedWord)
             }
             Spacer(minLength: 0)
         }
@@ -1553,7 +1553,7 @@ public struct SongsListView: View {
                 Image(systemName: "heart.fill")
                     .font(.caption)
                     .foregroundStyle(palette.accentColor)
-                    .accessibilityLabel("Loved")
+                    .accessibilityLabel(Track.lovedWord)
             }
 
             if !typeSize.isAccessibilitySize {

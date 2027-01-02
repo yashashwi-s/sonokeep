@@ -3,18 +3,19 @@ import Foundation
 /// Saves that belong together. All of it is saved or, when anything goes wrong on the way, nothing.
 extension LibraryDatabase {
     /// What an import adds and changes. With `writes`, it is only saved when nothing else was saved since that
-    /// `writeCount`; false when something was.
+    /// `writeCount`; false when something was. `onProgress` hears how many tracks are written. When it throws, nothing is saved.
     @discardableResult
     public func saveImport(
         tracks: [Track],
         folders: [PlaylistFolder],
         manualPlaylists: [ManualPlaylist],
         smartPlaylists: [SmartPlaylist],
-        ifWriteCountIs writes: Int? = nil
+        ifWriteCountIs writes: Int? = nil,
+        onProgress: (@Sendable (Int) throws -> Void)? = nil
     ) throws -> Bool {
         if let writes, try writeCount() != writes { return false }
         try withTransaction {
-            try upsertTracks(tracks, originDeviceID: "local", joinsTransaction: true)
+            try upsertTracks(tracks, onProgress: onProgress)
             for folder in folders { try upsertPlaylistFolder(folder) }
             for playlist in manualPlaylists { try upsertManualPlaylist(playlist) }
             for playlist in smartPlaylists { try upsertSmartPlaylist(playlist) }

@@ -590,7 +590,7 @@ struct MobileRichTrackRow: View {
                         Image(systemName: "heart.fill")
                             .font(.caption)
                             .foregroundStyle(palette.accentColor)
-                            .accessibilityLabel("Loved")
+                            .accessibilityLabel(Track.lovedWord)
                     }
 
                     if !dynamicTypeSize.isAccessibilitySize {

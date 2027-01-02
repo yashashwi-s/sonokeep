@@ -527,19 +527,19 @@ public enum FileOrganizer {
         } catch let primaryError {
             // Best-effort resilient rollback: iterate EVERY completed move in reverse order,
             // continuing past individual rollback failures so earlier moves are still restored.
-            let rollbackFailures = rollbackCompletedMoves(completed, fileManager: fm)
-            // The folders made for them go too, the innermost first.
-            for dir in newDirs.reversed() { pruneEmptyDirectory(dir) }
-            if !rollbackFailures.isEmpty {
-                throw FileOrganizerRollbackError(
-                    primaryErrorDescription: primaryError.localizedDescription,
-                    rollbackFailures: rollbackFailures
-                )
-            }
-            throw primaryError
+            throw puttingBack(completed, newDirs: newDirs, after: primaryError)
         }
 
         return completed
+    }
+
+    /// Moves everything in `completed` back after `error` and returns what to throw: `error` itself when all files are back.
+    static func puttingBack(_ completed: [FileMoveRecord], newDirs: [URL], after error: Error) -> Error {
+        let failures = rollbackCompletedMoves(completed)
+        // The folders made for them go too, the innermost first.
+        for dir in newDirs.reversed() { pruneEmptyDirectory(dir) }
+        guard !failures.isEmpty else { return error }
+        return FileOrganizerRollbackError(primaryErrorDescription: error.localizedDescription, rollbackFailures: failures)
     }
 
     /// The folders of `dir` that do not exist yet, the outermost first.

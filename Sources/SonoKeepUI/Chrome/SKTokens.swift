@@ -1053,12 +1053,12 @@ public struct SKIntegrityLabel: View {
         case .fakeLossless:
             // A guess from the missing high notes, so it is asked rather than stated.
             if let cut = cutoffHz, cut > 0 {
-                return String(format: "LOSSY? · %.0f kHz", cut / 1000.0)
+                return String(localized: "LOSSY?") + shownNumber(" · %.0f kHz", cut / 1000.0)
             }
             return String(localized: "LOSSY?")
         case .lossy:
             if let cut = cutoffHz, cut > 0 {
-                return String(format: "LOSSY · %.0f kHz", cut / 1000.0)
+                return String(localized: "LOSSY") + shownNumber(" · %.0f kHz", cut / 1000.0)
             }
             return String(localized: "LOSSY")
         }

@@ -221,7 +221,7 @@ struct StudioModes: View {
             )
             .accessibilityLabel("Mini Player position")
             if state.studioListening.miniPlayerDock == .floating {
-                Picker("Style", selection: state.listeningBinding(\.miniPlayerStyle)) {
+                Picker(String(localized: "miniPlayer.style", defaultValue: "Style"), selection: state.listeningBinding(\.miniPlayerStyle)) {
                     ForEach(StudioMiniPlayerStyle.allCases) {
                         Text($0.displayName + (!unlocked && $0.isStudioPass ? " · Studio Pass" : "")).tag($0)
                     }

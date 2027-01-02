@@ -305,7 +305,7 @@ public enum AudioIntegrityVerifier {
                 decodedFrames: decodedFrames,
                 expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : declaredSec,
                 decodedDurationSeconds: decodedSec,
-                detail: String(format: "Truncated stream: decoded %.1fs vs header %.1fs", decodedSec, declaredSec)
+                detail: String(localized: "Truncated stream: decoded \(shownNumber("%.1f", decodedSec))s vs header \(shownNumber("%.1f", declaredSec))s")
             )
         }
 
@@ -363,7 +363,7 @@ public enum AudioIntegrityVerifier {
                     decodedFrames: decodedTotal,
                     expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : info.durationSeconds,
                     decodedDurationSeconds: decodedDuration,
-                    detail: String(format: "Truncated stream: decoded %.1fs vs header %.1fs", decodedDuration, info.durationSeconds)
+                    detail: String(localized: "Truncated stream: decoded \(shownNumber("%.1f", decodedDuration))s vs header \(shownNumber("%.1f", info.durationSeconds))s")
                 )
             }
             return AudioIntegrityResult(
