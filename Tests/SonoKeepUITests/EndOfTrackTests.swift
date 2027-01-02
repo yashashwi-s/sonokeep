@@ -44,7 +44,8 @@ final class EndOfTrackTests: XCTestCase {
         }
         try await state.database.upsertTracks(songs)
         await state.playTrack(songs[0], inContext: songs)
-        await eventually { self.state.playbackEngine.status == .playing }
+        // The app hears of it a moment after the engine.
+        await eventually { self.state.playbackEngine.status == .playing && self.state.playbackStatus == .playing }
         XCTAssertEqual(state.playbackEngine.status, .playing)
         XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[0].id)
         return songs
@@ -134,8 +135,6 @@ final class EndOfTrackTests: XCTestCase {
 
     func testAFadeOutReachingTheEndOfTheSongStops() async throws {
         let songs = try await play(seconds: [2, 20])
-        // Songs that do not follow on without a gap, such as ones with another sample rate.
-        state.playbackEngine.preloadNext(track: nil)
         state.fadeOutAndStop(seconds: 6)
         await eventually { self.state.playbackEngine.status == .stopped }
         await pause(0.7)

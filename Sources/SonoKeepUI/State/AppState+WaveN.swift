@@ -596,7 +596,8 @@ public extension AppState {
     }
 
     internal func shouldSuppressNextTrackPreloadForWaveN() -> Bool {
-        if stopAfterCurrent { return true }
+        // Fading out to stop: a song that ends before that is the last one.
+        if stopAfterCurrent || fadeOutStopTask != nil { return true }
         if let current = currentTrack {
             if let fenceID = stopAfterTrackID, fenceID == current.id {
                 return true
@@ -660,6 +661,9 @@ public extension AppState {
             guard self.waveNLibraryGeneration == startGen else { return }
             self.stopPlayback()
         }
+        preloadNextInEngine()
+        // In the last seconds of a song the next one is already buffered.
+        playbackEngine.dropBufferedTransition()
     }
 
     /// The next song may already be buffered or mixed in when "stop after this one" is chosen.
@@ -672,6 +676,7 @@ public extension AppState {
         guard fadeOutStopTask != nil else { return }
         fadeOutStopTask?.cancel()
         fadeOutStopTask = nil
+        preloadNextInEngine()
         if restoreVolume {
             playbackEngine.cancelSmoothFadeOut()
         }
