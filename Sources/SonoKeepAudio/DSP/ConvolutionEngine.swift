@@ -441,7 +441,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         let active = settings.isEffectivelyActive && kernel != nil && !isProtectedBypassed
         let sr = currentSampleRate
         let lead = Self.resampleLead(from: sourceSampleRate, to: sr)
-        let secondsToPeak = Double(kernel?.framesToPeak ?? 0) / max(8_000, kernelSampleRate)
+        let secondsToPeak = Double((nextKernel ?? kernel)?.framesToPeak ?? 0) / max(8_000, kernelSampleRate)
         os_unfair_lock_unlock(&lock)
         guard active, sr > 0 else { return 0 }
         return (Double(Self.blockSize + lead) / sr + secondsToPeak) * 1000.0
