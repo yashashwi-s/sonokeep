@@ -1028,10 +1028,17 @@ internal final class SonoKeepNSTableView: NSTableView {
     private var rowsLoaded = -1
 
     override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
-        if let view = super.makeView(withIdentifier: identifier, owner: owner) { return view }
-        guard let view = spareCells[identifier]?.popLast() else { return nil }
-        view.prepareForReuse()
-        return view
+        // AppKit keeps some of the old cells itself, those of a row that was edited for example. Each is given out once.
+        if let view = super.makeView(withIdentifier: identifier, owner: owner) {
+            if let place = spareCells[identifier]?.firstIndex(where: { $0 === view }) { spareCells[identifier]?.remove(at: place) }
+            return view
+        }
+        while let view = spareCells[identifier]?.popLast() {
+            guard view.superview == nil else { continue }
+            view.prepareForReuse()
+            return view
+        }
+        return nil
     }
 
     private func shownCells() -> [NSView] {

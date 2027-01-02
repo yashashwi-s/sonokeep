@@ -68,6 +68,11 @@ final class Phase3AccessibilityTests: XCTestCase {
         return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
     }
 
+    /// Right after a letter was typed, by the tests before these, a space belongs to the name of a song.
+    override func setUp() async throws {
+        while PageKeyboard.isTypingAName { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
     private func makeTestWindow() -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
