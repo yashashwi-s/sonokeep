@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import SonoKeepAudio
 import SonoKeepCore
@@ -217,6 +218,33 @@ final class MobilePlaybackEdgeTests: XCTestCase {
         }
         XCTAssertTrue(isOpenedAgain)
         XCTAssertEqual(player.currentTrack?.id, one.id)
+    }
+
+    /// The music had stopped after a song, and then another app made a sound without ever saying that it was over. The first
+    /// press of Play only loaded the next song.
+    @MainActor
+    func testPlayAfterTheLastWantedSongIsNotHeldUpByAnotherApp() async throws {
+        for isTimer in [true, false] {
+            let player = try makePlayer()
+            defer { player.stopPlayback() }
+            let one = try writeSong("One", seconds: 1), two = try writeSong("Two")
+            if isTimer { player.setSleepTimerEndOfSong() } else { player.stopAfterCurrentTrack = true }
+            await player.play(tracks: [one, two], startingAt: 0, sourceLabel: nil, elapsedSeconds: 0, startPaused: true)
+            let isHeard = try await hearToTheEnd(player.engine)
+            XCTAssertTrue(isHeard)
+            await player.handleStreamCompleted()
+            XCTAssertEqual(player.currentTrack?.id, one.id)
+
+            player.engine.handleInterruptionNotification(
+                typeRaw: AVAudioSession.InterruptionType.began.rawValue, optionsRaw: nil
+            )
+            player.resumePlayback()
+            let isLoaded = await eventually { player.engine.currentTrack?.id == two.id && player.engine.status != .loading }
+            XCTAssertTrue(isLoaded)
+            XCTAssertTrue(player.isPlaying, "One press of Play is enough")
+            XCTAssertEqual(player.playbackStatus, .playing)
+            XCTAssertFalse(player.engine.isInterrupted)
+        }
     }
 
     /// The fade can reach its end in the same moment as the clock of the timer. Its report then waits until the

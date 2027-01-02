@@ -1898,8 +1898,20 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private nonisolated let wantedSong = CompatAtomicUInt64(0)
     /// Goes up whenever another song, or none, is to follow the playing one. A jump inside the song doesn't change it.
     private nonisolated let wantedNextSong = CompatAtomicUInt64(0)
+    /// Request number of the next song currently opening on `preloadQueue`, or `0` when none is opening.
+    private nonisolated let preloadTargetRequest = CompatAtomicUInt64(0)
+    /// Request number last finished (installed, cleared, or failed) on `preloadQueue`.
+    private nonisolated let preloadFinishedRequest = CompatAtomicUInt64(0)
+    /// Mirrors `requestedNextSong != nil` for `decodeQueue` priming checks without hopping to `@MainActor`.
+    private nonisolated let hasRequestedNextSong = CompatAtomicBool(false)
+    private nonisolated var isPreloadInFlight: Bool {
+        let target = preloadTargetRequest.load(ordering: .acquiring)
+        return target != 0 && preloadFinishedRequest.load(ordering: .acquiring) != target
+    }
     /// The song asked for last to follow the one that is heard. A jump back can find another one in the decoder, or none.
-    private var requestedNextSong: Track?
+    private var requestedNextSong: Track? {
+        didSet { hasRequestedNextSong.store(requestedNextSong != nil, ordering: .releasing) }
+    }
     private var pendingSeekTargetSeconds: Double = 0.0
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -1915,6 +1927,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var outputLeftDuringInterruption = false
     /// A call, Siri or an alarm has the sound.
     public private(set) var isInterrupted = false
+    /// How many of them ended without the wish of iOS that the music goes on. Tells what to do with a song that was not
+    /// here yet when one ended.
+    public private(set) var interruptionsEndedInSilence = 0
     private var resumeRetry: Task<Void, Never>?
     private var isTryingToResumeAfterInterruption = false
     private var sessionActivationError: Error?
@@ -2150,7 +2165,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         startAtSeconds: Double = 0.0,
         startPaused: Bool = false,
         privateAudition: Bool = false,
-        auditionGainTrimDb: Double = 0.0
+        auditionGainTrimDb: Double = 0.0,
+        preserveInterruptionState: Bool = false
     ) async throws {
         try await playInternal(
             track: track,
@@ -2159,7 +2175,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             startPaused: startPaused,
             privateAudition: privateAudition,
             auditionGainTrimDb: auditionGainTrimDb,
-            preserveInterruptionState: false
+            preserveInterruptionState: preserveInterruptionState
         )
     }
 
@@ -2247,6 +2263,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         decodeCancelGeneration.store(gen, ordering: .releasing)
         self.wantedSong.store(gen, ordering: .releasing)
         changeWantedNextSong()
+        clearPreloadInFlight()
         requestedNextSong = privateAudition ? nil : nextTrack
         signalDecodeWake()
 
@@ -2499,13 +2516,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                 }
                             }
                         }
-                        if result.reachedEOF {
+                        let waitingForNext = result.reachedEOF
+                            && !privateAudition
+                            && armedLoopStart == nil
+                            && self.hasRequestedNextSong.load(ordering: .acquiring)
+                        if result.reachedEOF && !waitingForNext {
                             Self.writeRest(of: self.decodeSpeedDSP, to: ctx.ringBuffer)
                             ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                         }
 
                         continuation.resume(returning: (
-                            stream: stream, format: decoder.format, primedEOF: result.reachedEOF, effectiveStartOffset: effectiveStart
+                            stream: stream, format: decoder.format, primedEOF: result.reachedEOF && !waitingForNext, effectiveStartOffset: effectiveStart
                         ))
                     } catch {
                         continuation.resume(throwing: error)
@@ -2619,15 +2640,18 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             onProgressUpdated?(soughtSeconds ?? opened.effectiveStartOffset, currentTrackDuration)
         }
 
-        // Continue filling bounded ring buffer on background decode queue
-        if !opened.primedEOF {
-            startBackgroundDecodeLoop(generation: gen, stream: opened.stream, context: ctx)
-        }
-
-        // Preload next track AFTER first audio frames are already live (skipped during private audition or armed practice loop)
+        // Preload next track AFTER first audio frames are already live (skipped during private audition or armed practice loop).
+        // Start this before the background decode loop so a short track or start near EOF sees the preload in flight.
         // The queue may have changed while the song was opened.
         if !privateAudition, armedPracticeLoop == nil, let next = songToFollow {
             preloadNextTrack(next)
+        }
+
+        // Continue filling bounded ring buffer on background decode queue
+        if !opened.primedEOF || isPreloadInFlight {
+            // The whole rest may be read already, and the song to follow was only named after that.
+            ctx.decoderFinishedFlag.store(false, ordering: .releasing)
+            startBackgroundDecodeLoop(generation: gen, stream: opened.stream, context: ctx)
         }
         if let soughtSeconds { seek(to: soughtSeconds) }
         if let changedRate = outputRateWhileOpening {
@@ -2647,13 +2671,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
         isSleepFading = false
-        if isOpeningSong { opensPaused = true }
+        opensPaused = true
         guard let ctx = renderContext else {
             // Without a song there is nothing to go on with, and Play has to start one instead.
             if currentTrack != nil { status = .paused }
             return
         }
         ctx.isPlayingFlag.store(false, ordering: .releasing)
+        collectSongChange(from: ctx)
         if currentTrack != nil {
             status = .paused
         }
@@ -2721,6 +2746,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             wasPlayingBeforeInterruption = false
             outputLeftDuringInterruption = false
             isInterrupted = false
+            opensPaused = false
             status = .playing
             startPollTimer()
             signalDecodeWake()
@@ -2744,6 +2770,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
         wantedSong.store(currentGeneration, ordering: .releasing)
         changeWantedNextSong()
+        clearPreloadInFlight()
         openingGeneration = nil
         seekWhileOpening = nil
         signalDecodeWake()
@@ -2942,7 +2969,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         }
                     }
                 }
-                if res.reachedEOF {
+                let waitingForNext = res.reachedEOF
+                    && self.hasRequestedNextSong.load(ordering: .acquiring)
+                    && (self.isPreloadInFlight || stream.isNextSongOutdated || stream.preloadedNextTrack != nil)
+                if res.reachedEOF && !waitingForNext {
                     Self.writeRest(of: self.decodeSpeedDSP, to: ctx.ringBuffer)
                     ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                 }
@@ -2977,7 +3007,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
                     // Changes of the queue wait while two songs are mixed, and a repeat that was read ahead is gone now.
                     if stream.isNextSongOutdated, stream.currentTrack.id == track.id { self.preloadNextTrack(self.songToFollow) }
-                    if !res.reachedEOF {
+                    if !res.reachedEOF || waitingForNext || self.isPreloadInFlight {
+                        ctx.decoderFinishedFlag.store(false, ordering: .releasing)
                         self.startBackgroundDecodeLoop(generation: gen, stream: stream, context: ctx)
                     }
                 }
@@ -3038,15 +3069,16 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// What follows the song that is heard. Near its end the decoder is already in the next one.
     private var songToFollow: Track? { requestedNextSong.map { withPlaceNow($0) } }
 
-    private func reopen(_ track: Track, at seconds: Double, followedBy next: Track?, generation: UInt64) {
-        let resumePlaying = (status == .playing)
+    private func reopen(_ track: Track, at seconds: Double, followedBy _: Track?, generation: UInt64) {
         let wasPrivate = isPrivateAuditionActive
         let trimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
-            guard let self, self.currentGeneration == generation else { return }
+            guard let self, self.currentGeneration == generation, self.status != .stopped else { return }
+            let resumePlaying = (self.status == .playing) && !self.isInterrupted
+            let latestNext = wasPrivate ? nil : self.songToFollow
             try? await self.playInternal(
-                track: track,
-                nextTrack: wasPrivate ? nil : next,
+                track: self.withPlaceNow(track),
+                nextTrack: latestNext,
                 startAtSeconds: seconds,
                 startPaused: !resumePlaying,
                 privateAudition: wasPrivate,
@@ -3063,6 +3095,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         return next
     }
 
+    private func clearPreloadInFlight() {
+        preloadTargetRequest.store(0, ordering: .releasing)
+        signalDecodeWake()
+    }
+
     /// Pre-opens `track` on the dedicated background preload queue so the active stream
     /// transitions gaplessly without ever contending with the active PCM decode loop.
     public func preloadNextTrack(_ track: Track?) {
@@ -3073,18 +3110,32 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     ///   only for that moment, and nobody else would ask for it before the playing song is over.
     private func preloadNextTrack(_ track: Track?, triesAgain: Bool) {
         requestedNextSong = track
-        guard let stream = activeStreamBox.current() else { return }
+        if isOpeningSong {
+            // Do not open on the dying stream; `playInternal` preloads `songToFollow` onto the new stream once open.
+            changeWantedNextSong()
+            clearPreloadInFlight()
+            return
+        }
+        guard let stream = activeStreamBox.current() else {
+            clearPreloadInFlight()
+            return
+        }
         let request = changeWantedNextSong()
+        let wantedNextSong = self.wantedNextSong
 
         if isPrivateAuditionActive || armedPracticeLoop != nil {
+            clearPreloadInFlight()
             preloadQueue.async {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
             }
             return
         }
 
         guard let track else {
+            clearPreloadInFlight()
             preloadQueue.async {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
             }
             return
@@ -3093,13 +3144,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         // Refuse unsupported next tracks cleanly without aborting current track playback
         let isNextSupported = Self.validateFormatWithoutReading(for: track).isSupported
         guard isNextSupported else {
+            clearPreloadInFlight()
             preloadQueue.async {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
             }
             return
         }
 
-        let wantedNextSong = self.wantedNextSong
+        preloadTargetRequest.store(request, ordering: .releasing)
+        let preloadTarget = self.preloadTargetRequest
+        let preloadFinished = self.preloadFinishedRequest
         let preloadGen = self.preloadGeneration
         let wakeCondition = self.decodeWakeCondition
         let currentTrackForTransition = self.currentTrack
@@ -3107,6 +3162,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         stream.chooseCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
         let accessResolver = self.securityScopedAccessResolver
         preloadQueue.async { [weak self] in
+            var installed = false
+            defer {
+                preloadFinished.store(request, ordering: .releasing)
+                if installed || preloadTarget.load(ordering: .acquiring) == request {
+                    wakeCondition.lock()
+                    wakeCondition.broadcast()
+                    wakeCondition.unlock()
+                }
+            }
             guard wantedNextSong.load(ordering: .acquiring) == request else { return }
             let nextAccessLease = accessResolver?(track.filePath)
             var leaseTransferredToStream = false
@@ -3117,6 +3181,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
             let url = URL(fileURLWithPath: track.filePath)
             guard Self.validateFormat(at: url, trackFormat: track.format).isSupported else {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
                 return
             }
@@ -3180,18 +3245,19 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     nextAccessRelease: nextAccessLease
                 )
                 leaseTransferredToStream = true
+                installed = true
                 let nextPreload = preloadGen.load(ordering: .acquiring) &+ 1
                 preloadGen.store(nextPreload, ordering: .releasing)
-                wakeCondition.lock()
-                wakeCondition.broadcast()
-                wakeCondition.unlock()
             } catch {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
                 stream.clearPreloadedNext()
                 guard triesAgain else { return }
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .seconds(1))
                     // Another song, a stop or a practice loop came meanwhile.
-                    guard let self, self.wantedNextSong.load(ordering: .acquiring) == request else { return }
+                    guard let self,
+                          self.wantedNextSong.load(ordering: .acquiring) == request,
+                          self.activeStreamBox.current() === stream else { return }
                     self.preloadNextTrack(self.songToFollow, triesAgain: false)
                 }
             }
@@ -3306,9 +3372,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         practicePassIndex = 0
         effectivePracticeRatios = try RehearsalMath.ratios(for: practiceController.drive)
         livePracticeBox.update(session: practiceController.session, bypassed: false, bumpRevision: true)
-        changeWantedNextSong()
+        let request = changeWantedNextSong()
+        clearPreloadInFlight()
         if let stream = activeStreamBox.current() {
             stream.clearPreloadedNext()
+            let wantedNextSong = self.wantedNextSong
+            preloadQueue.async {
+                guard wantedNextSong.load(ordering: .acquiring) == request else { return }
+                stream.clearPreloadedNext()
+            }
             stream.updateCrossfade(enabled: false, durationSeconds: crossfadeDurationSeconds)
             stream.setLoopRange(startSeconds: loop.startSeconds, endSeconds: loop.endSeconds)
             seek(to: loop.startSeconds)
@@ -3323,6 +3395,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
             if currentTrack != nil {
                 decodeAgainFromHere()
+            }
+            if !isPrivateAuditionActive, armedPracticeLoop == nil, let next = songToFollow {
+                preloadNextTrack(next)
             }
         }
         refreshFormatSnapshotDSPStages()
@@ -3340,6 +3415,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
             if currentTrack != nil {
                 decodeAgainFromHere()
+            }
+            if !isPrivateAuditionActive, armedPracticeLoop == nil, let next = songToFollow {
+                preloadNextTrack(next)
             }
         }
         refreshFormatSnapshotDSPStages()
@@ -3728,6 +3806,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let loopActive = decodeLoopActive
         let cancelGen = decodeCancelGeneration
         let preloadGen = preloadGeneration
+        let preloadTarget = preloadTargetRequest
+        let preloadFinished = preloadFinishedRequest
         let wakeCount = decodeLoopWakeCount
         let wakeCondition = decodeWakeCondition
         let rgBox = liveRGBox
@@ -3991,16 +4071,30 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
                     if result.reachedEOF {
                         // The next song may still be opening, and after one shorter than the buffer it is only named once
-                        // that one is heard. As long as there is sound left it can follow without a gap.
-                        if context.ringBuffer.availableToRead > Int(outRate * 0.2) {
+                        // that one is heard. As long as there is sound left (or paused while a preload is in flight) it can
+                        // follow without a gap.
+                        let isPlaying = context.isPlayingFlag.load(ordering: .acquiring)
+                        let targetReq = preloadTarget.load(ordering: .acquiring)
+                        let preloadBusy = targetReq != 0 && preloadFinished.load(ordering: .acquiring) != targetReq
+                        let waitForBuffer = context.ringBuffer.availableToRead > Int(outRate * 0.2)
+                        // At another speed the time-scaler still holds about 70 ms, which have to follow before the sound
+                        // runs out. With the screen off the device asks for that much at once.
+                        let shortest = speedDSP.bufferedInputFrameCount > 0 ? 0.2 : 0.02
+                        let waitForPreload = preloadBusy && (!isPlaying || context.ringBuffer.availableToRead > Int(outRate * shortest))
+                        if waitForBuffer || waitForPreload {
                             wakeCondition.lock()
                             if cancelGen.load(ordering: .acquiring) == generation {
                                 if context.isPlayingFlag.load(ordering: .acquiring) {
-                                    _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                                    _ = wakeCondition.wait(until: Date().addingTimeInterval(waitForPreload ? 0.01 : 0.05))
                                     wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
-                                } else if preloadGen.load(ordering: .acquiring) == observedPreloadGen {
-                                    wakeCondition.wait()
-                                    wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
+                                } else {
+                                    let nowTarget = preloadTarget.load(ordering: .acquiring)
+                                    let stillBusy = nowTarget != 0 && preloadFinished.load(ordering: .acquiring) != nowTarget
+                                    if preloadGen.load(ordering: .acquiring) == observedPreloadGen,
+                                       (waitForBuffer || stillBusy) {
+                                        wakeCondition.wait()
+                                        wakeCount.store(wakeCount.load(ordering: .relaxed) &+ 1, ordering: .relaxed)
+                                    }
                                 }
                             }
                             wakeCondition.unlock()
@@ -4310,6 +4404,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// Recovers cleanly when iOS stops `AVAudioEngine` due to AirPlay handoff, Bluetooth HFP↔A2DP
     /// profile switches, or async USB-C DAC configuration changes (prevents permanent silent stall).
     public func handleEngineConfigurationChange() {
+        // The sound system was started anew and the song is about to be opened again. Without an engine to start, this
+        // would take it for paused, and it would be opened silent.
+        guard renderContext != nil else { return }
         if enableAudioSession {
             refreshCurrentRoute(notify: true)
             let sessionRate = AVAudioSession.sharedInstance().sampleRate
@@ -4419,22 +4516,22 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return
         }
 
-        let wasPlaying = (status == .playing)
-        let savedTime = currentPlaybackTimeSeconds
-        let preloaded = songToFollow
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
-            guard let self, self.currentTrack?.id == track.id else { return }
+            guard let self, self.currentTrack?.id == track.id, self.status != .stopped else { return }
             if self.isOpeningSong {
                 self.outputRateWhileOpening = clamped
                 return
             }
+            let resumePlaying = (self.status == .playing) && !self.isInterrupted
+            let latestTime = self.currentPlaybackTimeSeconds
+            let latestNext = wasPrivate ? nil : self.songToFollow
             try? await self.playInternal(
-                track: track,
-                nextTrack: wasPrivate ? nil : preloaded,
-                startAtSeconds: savedTime,
-                startPaused: !wasPlaying,
+                track: self.withPlaceNow(track),
+                nextTrack: latestNext,
+                startAtSeconds: latestTime,
+                startPaused: !resumePlaying,
                 privateAudition: wasPrivate,
                 auditionGainTrimDb: savedTrimDb,
                 preserveInterruptionState: true
@@ -4463,6 +4560,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             wasPlayingBeforeInterruption = wasPlaying
         case .ended:
             let options = optionsRaw.map { AVAudioSession.InterruptionOptions(rawValue: $0) } ?? []
+            if !options.contains(.shouldResume) { interruptionsEndedInSilence += 1 }
             let isOnSpeakerNow = outputLeftDuringInterruption && currentRouteKind == .speaker
             let goesOn = wasPlayingBeforeInterruption && options.contains(.shouldResume) && !isOnSpeakerNow
             wasPlayingBeforeInterruption = false
@@ -4474,11 +4572,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
+    /// Marks an already-active interruption so playback resumes automatically if iOS ends it with `.shouldResume`.
+    public func resumeWhenCurrentInterruptionEnds() {
+        guard isInterrupted, !outputLeftDuringInterruption else { return }
+        wasPlayingBeforeInterruption = true
+    }
+
     private func resumeAfterInterruption() {
         isTryingToResumeAfterInterruption = true
         resume()
         isTryingToResumeAfterInterruption = false
-        if status == .playing {
+        if status == .playing || (isOpeningSong && !opensPaused) {
             onInterruptionStateChanged?(false)
             return
         }
@@ -4493,10 +4597,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     func handleMediaServicesReset() {
         // While a song is opened, `currentTrack` is still the one before, which must not come back.
+        let resetGeneration = currentGeneration
         let opening = isOpeningSong ? openingSong : nil
-        let wasPlaying = opening == nil ? status == .playing : !opensPaused
         let savedTrack = opening?.track ?? currentTrack
-        let savedPreloaded = songToFollow
         let savedTime = opening.map { seekWhileOpening ?? $0.seconds } ?? currentPlaybackTimeSeconds
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
@@ -4511,11 +4614,18 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if let track = savedTrack {
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                guard self.currentGeneration == resetGeneration, self.status != .stopped else {
+                    self.onMediaServicesReset?()
+                    return
+                }
+                let resumePlaying = (opening == nil ? (self.status == .playing) : !self.opensPaused) && !self.isInterrupted
+                let latestTime = opening != nil ? (self.seekWhileOpening ?? savedTime) : savedTime
+                let latestNext = wasPrivate ? nil : self.songToFollow
                 try? await self.playInternal(
-                    track: track,
-                    nextTrack: wasPrivate ? nil : savedPreloaded,
-                    startAtSeconds: savedTime,
-                    startPaused: !wasPlaying,
+                    track: self.withPlaceNow(track),
+                    nextTrack: latestNext,
+                    startAtSeconds: latestTime,
+                    startPaused: !resumePlaying,
                     privateAudition: wasPrivate,
                     auditionGainTrimDb: savedTrimDb,
                     preserveInterruptionState: true
@@ -4573,6 +4683,49 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         onRunningFadesChanged?()
     }
 
+    /// The next song is heard now, after the one before without a gap.
+    private func showNextSong(_ event: MobileRenderEvent) {
+        if let info = consumePendingTransition(markerID: event.markerID) {
+            resetClippingCounter()
+            currentTrack = withPlaceNow(info.track)
+            requestedNextSong = nil
+            currentFormatSnapshot = info.format
+            let hydrated = MobileEngineFormatSnapshot(
+                codecName: info.format.codecName,
+                bitDepth: info.format.bitDepth,
+                sampleRateHz: info.format.sampleRateHz,
+                decodedSampleRateHz: info.format.decodedSampleRateHz,
+                isFloatingPoint: info.format.isFloatingPoint,
+                channels: info.format.channels,
+                outputSampleRateHz: configuredOutputSampleRate,
+                audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
+                replayGainDB: info.format.replayGainDB,
+                isDSDSource: info.format.isDSDSource,
+                dsdRateLabel: info.format.dsdRateLabel,
+                activeDSPStages: activeDSPStageLabels()
+            )
+            currentFormatSnapshot = hydrated
+            // The settings may have changed since this song's gain was worked out, seconds ago.
+            reapplyCurrentTrackReplayGain()
+            let dur = activeStreamBox.current()?.currentTrackDurationSeconds ?? info.track.effectiveDurationSeconds
+            currentTrackDuration = dur > 0 ? dur : info.track.effectiveDurationSeconds
+            if !isPrivateAuditionActive {
+                onGaplessTrackAdvanced?(info.track, currentFormatSnapshot)
+            }
+        }
+    }
+
+    /// A pause ends the regular look at what the audio thread has reported. When the next song is heard already, that song
+    /// is the one that is paused and saved.
+    private func collectSongChange(from context: MobileAudioRenderContext) {
+        guard !isSeeking, !isOpeningSong else { return }
+        while let event = context.eventQueue.peek(),
+              event.generation != currentGeneration || event.kind == .segmentAdvanced {
+            _ = context.eventQueue.pop()
+            if event.generation == currentGeneration { showNextSong(event) }
+        }
+    }
+
     private func drainRenderEventsAndUpdateProgress() {
         if privatePCMSource.consumeNaturalCompletion() {
             benchProbe.stopListening()
@@ -4589,34 +4742,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             case .none:
                 break
             case .segmentAdvanced:
-                if let info = consumePendingTransition(markerID: event.markerID) {
-                    resetClippingCounter()
-                    currentTrack = withPlaceNow(info.track)
-                    requestedNextSong = nil
-                    currentFormatSnapshot = info.format
-                    let hydrated = MobileEngineFormatSnapshot(
-                        codecName: info.format.codecName,
-                        bitDepth: info.format.bitDepth,
-                        sampleRateHz: info.format.sampleRateHz,
-                        decodedSampleRateHz: info.format.decodedSampleRateHz,
-                        isFloatingPoint: info.format.isFloatingPoint,
-                        channels: info.format.channels,
-                        outputSampleRateHz: configuredOutputSampleRate,
-                        audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
-                        replayGainDB: info.format.replayGainDB,
-                        isDSDSource: info.format.isDSDSource,
-                        dsdRateLabel: info.format.dsdRateLabel,
-                        activeDSPStages: activeDSPStageLabels()
-                    )
-                    currentFormatSnapshot = hydrated
-                    // The settings may have changed since this song's gain was worked out, seconds ago.
-                    reapplyCurrentTrackReplayGain()
-                    let dur = activeStreamBox.current()?.currentTrackDurationSeconds ?? info.track.effectiveDurationSeconds
-                    currentTrackDuration = dur > 0 ? dur : info.track.effectiveDurationSeconds
-                    if !isPrivateAuditionActive {
-                        onGaplessTrackAdvanced?(info.track, currentFormatSnapshot)
-                    }
-                }
+                showNextSong(event)
             case .streamCompleted:
                 stopPollTimer()
                 status = .stopped

@@ -399,10 +399,17 @@ public struct AlbumsGridView: View {
             let allAlbums = store.groupedAlbums
             let worker = Task.detached(priority: .userInitiated) {
                 let items = request.compute(from: allAlbums)
-                let computed = Task.isCancelled ? [] : Self.computeAlbumAnchors(albums: items, sort: request.sort)
-                return (items, computed)
+                guard !Task.isCancelled else { return ([GroupedAlbum](), [AlphabetIndexAnchor](), [String: Int]()) }
+                let computed = Self.computeAlbumAnchors(albums: items, sort: request.sort)
+                guard !Task.isCancelled else { return ([GroupedAlbum](), [AlphabetIndexAnchor](), [String: Int]()) }
+                var map: [String: Int] = Dictionary(minimumCapacity: items.count)
+                for (i, album) in items.enumerated() {
+                    if Task.isCancelled { return ([GroupedAlbum](), [AlphabetIndexAnchor](), [String: Int]()) }
+                    map[album.id] = i
+                }
+                return (items, computed, map)
             }
-            let (sorted, anchors) = await withTaskCancellationHandler {
+            let (sorted, anchors, indexMap) = await withTaskCancellationHandler {
                 await worker.value
             } onCancel: {
                 worker.cancel()
@@ -411,7 +418,8 @@ public struct AlbumsGridView: View {
             store.cachedAlbumGridResult = MobileLibraryStore.CachedAlbumGridResult(
                 query: request,
                 albums: sorted,
-                anchors: anchors
+                anchors: anchors,
+                indexByID: indexMap
             )
             visibleTracker.reset()
             cachedAlbums = sorted

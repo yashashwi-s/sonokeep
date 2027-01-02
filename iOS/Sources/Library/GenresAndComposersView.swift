@@ -115,15 +115,44 @@ private func recordingSummary(_ count: Int, _ duration: Double) -> String {
     "\(countText(count, "recording")) · \(MobileLibraryFormatting.totalDurationSummary(duration))"
 }
 
+extension MobileLibraryStore {
+    /// A song can leave the library after a list was made, and the ones after it move up. So the tapped one is looked for.
+    func play(_ track: Track, among ids: [UUID]) {
+        let songs = ids.compactMap { self.track(by: $0) }
+        guard let place = songs.firstIndex(where: { $0.id == track.id }) else { return }
+        play(tracks: songs, startingAt: place)
+    }
+}
+
 private struct ComposerWorks: View {
+    private struct TrackSlotID: Identifiable, Sendable {
+        let id: UUID
+    }
+
     let composerID: String
     let fallbackTitle: String
     @ObservedObject var store: MobileLibraryStore
     @State private var composer: ClassicalComposerNode?
+    @State private var untaggedTrackIDs: [TrackSlotID]
     @State private var resolvedVersion: Int
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var tracksToEditTags: [Track]?
     @State private var removal: SongRemoval?
+
+    private nonisolated static func computeUntaggedTrackIDs(
+        for composer: ClassicalComposerNode,
+        lookup: (UUID) -> Track?
+    ) -> [TrackSlotID] {
+        var result: [TrackSlotID] = []
+        for id in composer.trackIDs {
+            guard let track = lookup(id) else { continue }
+            if (track.work ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && (track.grouping ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                result.append(TrackSlotID(id: id))
+            }
+        }
+        return result
+    }
 
     init(
         composerID: String,
@@ -135,21 +164,18 @@ private struct ComposerWorks: View {
         self.fallbackTitle = initialComposer.composer
         self.store = store
         self._composer = State(initialValue: initialComposer)
+        self._untaggedTrackIDs = State(initialValue: Self.computeUntaggedTrackIDs(for: initialComposer) { store.track(by: $0) })
         self._resolvedVersion = State(initialValue: initialVersion)
     }
 
     var body: some View {
         Group {
             if let composer {
-                let tracks = composer.trackIDs.compactMap { store.track(by: $0) }
-                let untagged = tracks.filter {
-                    ($0.work ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                    ($0.grouping ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                }
+                let allTracks: () -> [Track] = { composer.trackIDs.compactMap { store.track(by: $0) } }
                 MobileList {
-                    MobilePlayShuffleBar(playTitle: "Play All", isDisabled: tracks.isEmpty,
-                                         onPlay: { store.play(tracks: tracks) },
-                                         onShuffle: { store.playShuffled(tracks: tracks) })
+                    MobilePlayShuffleBar(playTitle: "Play All", isDisabled: composer.trackIDs.isEmpty,
+                                         onPlay: { store.play(tracks: allTracks()) },
+                                         onShuffle: { store.playShuffled(tracks: allTracks()) })
                         .mobilePlayBarRow()
                     Section("Works") {
                         ForEach(composer.works) { work in
@@ -174,21 +200,21 @@ private struct ComposerWorks: View {
                             }
                         }
                     }
-                    if !untagged.isEmpty {
+                    if !untaggedTrackIDs.isEmpty {
                         Section {
-                            ForEach(NumberedRows(untagged)) { row in
-                                let index = row.index
-                                let track = row.item
-                                MobileRichTrackRow(
-                                    track: track,
-                                    subtitle: track.album,
-                                    showArtwork: false,
-                                    store: store,
-                                    onPlay: { store.play(tracks: untagged, startingAt: index) },
-                                    onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
-                                    onEditTags: { tracksToEditTags = $0 },
-                                    onRequestRemoval: { removal = $0 }
-                                )
+                            ForEach(NumberedRows(untaggedTrackIDs)) { row in
+                                if let track = store.track(by: row.item.id) {
+                                    MobileRichTrackRow(
+                                        track: track,
+                                        subtitle: track.album,
+                                        showArtwork: false,
+                                        store: store,
+                                        onPlay: { store.play(track, among: untaggedTrackIDs.map(\.id)) },
+                                        onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
+                                        onEditTags: { tracksToEditTags = $0 },
+                                        onRequestRemoval: { removal = $0 }
+                                    )
+                                }
                             }
                         } header: {
                             Text("Tracks without work tags")
@@ -217,17 +243,23 @@ private struct ComposerWorks: View {
             guard resolvedVersion != version else { return }
             let tracks = store.tracks
             let targetID = composerID
-            let worker = Task.detached(priority: .userInitiated) {
-                guard !Task.isCancelled else { return Optional<ClassicalComposerNode>.none }
-                return ClassicalRepertoireIndex.build(from: tracks).first { $0.id == targetID }
+            let worker = Task.detached(priority: .userInitiated) { () -> (ClassicalComposerNode?, [TrackSlotID]) in
+                guard !Task.isCancelled else { return (nil, []) }
+                guard let node = ClassicalRepertoireIndex.build(from: tracks).first(where: { $0.id == targetID }) else {
+                    return (nil, [])
+                }
+                var byID: [UUID: Track] = Dictionary(minimumCapacity: tracks.count)
+                for track in tracks { byID[track.id] = track }
+                return (node, Self.computeUntaggedTrackIDs(for: node) { byID[$0] })
             }
-            let updated = await withTaskCancellationHandler {
+            let (updated, untagged) = await withTaskCancellationHandler {
                 await worker.value
             } onCancel: {
                 worker.cancel()
             }
             if !Task.isCancelled {
                 composer = updated
+                untaggedTrackIDs = untagged
                 resolvedVersion = version
             }
         }

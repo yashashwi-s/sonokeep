@@ -1,3 +1,4 @@
+import AVFoundation
 import SonoKeepAudio
 import SonoKeepCore
 import XCTest
@@ -253,6 +254,98 @@ final class MobileServerReadTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(player.queue.first?.filePath)))
         XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(player.queue.last?.filePath)))
+    }
+
+    private func callBegins(_ player: MobilePlaybackController) {
+        player.engine.handleInterruptionNotification(typeRaw: AVAudioSession.InterruptionType.began.rawValue, optionsRaw: nil)
+    }
+
+    private func callEnds(_ player: MobilePlaybackController, musicGoesOn: Bool) {
+        player.engine.handleInterruptionNotification(
+            typeRaw: AVAudioSession.InterruptionType.ended.rawValue,
+            optionsRaw: musicGoesOn ? AVAudioSession.InterruptionOptions.shouldResume.rawValue : 0
+        )
+    }
+
+    /// The app with the saved queue, while the files of the server songs are gone.
+    private func startAppWithoutServerFiles(
+        _ defaults: UserDefaults, library: LibraryDatabase
+    ) async throws -> MobilePlaybackController {
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("Server", isDirectory: true))
+        let (_, player) = startApp(defaults, library: library)
+        await player.restoreLastSessionIfNeeded()
+        XCTAssertEqual(player.queue.map(\.title), ["one", "Library", "two"])
+        return player
+    }
+
+    /// The phone rang while a song was on its way from the server. The song then began during the call.
+    func testACallWhileASongIsFetchedKeepsItSilentUntilTheCallIsOver() async throws {
+        let defaults = try newDefaults()
+        let library = try LibraryDatabase.inMemory()
+        _ = try await leaveAQueue(defaults, library: library)
+
+        enum End { case afterwards, meanwhile, meanwhileForGood, paused }
+        for end in [End.afterwards, .meanwhile, .meanwhileForGood, .paused] {
+            let player = try await startAppWithoutServerFiles(defaults, library: library)
+            SwitchedMusicServer.isHolding = true
+            let before = SwitchedMusicServer.heldRequests
+            let start = Task { await player.playQueueIndex(0) }
+            let isAsking = await eventually { SwitchedMusicServer.heldRequests > before }
+            XCTAssertTrue(isAsking)
+            callBegins(player)
+            if end == .meanwhile { callEnds(player, musicGoesOn: true) }
+            if end == .meanwhileForGood { callEnds(player, musicGoesOn: false) }
+            if end == .paused { player.pausePlayback() }
+            SwitchedMusicServer.isHolding = false
+            await start.value
+
+            XCTAssertEqual(player.engine.currentTrack?.title, "one", "\(end)")
+            XCTAssertNil(player.lastPlaybackError, "\(end)")
+            XCTAssertEqual(player.isPlaying, end == .meanwhile, "\(end)")
+            XCTAssertEqual(player.playbackStatus, end == .meanwhile ? .playing : .paused, "\(end)")
+            if end == .afterwards || end == .paused {
+                XCTAssertTrue(player.engine.isInterrupted, "\(end)")
+                callEnds(player, musicGoesOn: true)
+                XCTAssertEqual(player.isPlaying, end == .afterwards, "\(end)")
+            }
+            player.stopPlayback()
+        }
+    }
+
+    /// The phone rang between two songs, and the next one had to be fetched. It was not, and the music stayed off.
+    func testACallBetweenTwoSongsDoesNotStopTheNextOneFromBeingFetched() async throws {
+        let defaults = try newDefaults()
+        let library = try LibraryDatabase.inMemory()
+        _ = try await leaveAQueue(defaults, library: library)
+
+        enum End { case afterwards, meanwhile, meanwhileForGood }
+        for end in [End.afterwards, .meanwhile, .meanwhileForGood] {
+            let player = try await startAppWithoutServerFiles(defaults, library: library)
+            await player.playQueueIndex(1)
+            XCTAssertEqual(player.currentTrack?.title, "Library")
+            SwitchedMusicServer.isHolding = true
+            let before = SwitchedMusicServer.heldRequests
+            player.engine.stop()
+            player.engine.onStreamCompleted?()
+            callBegins(player)
+            let isAsking = await eventually { SwitchedMusicServer.heldRequests > before }
+            XCTAssertTrue(isAsking, "\(end)")
+            if end == .meanwhile { callEnds(player, musicGoesOn: true) }
+            if end == .meanwhileForGood { callEnds(player, musicGoesOn: false) }
+            SwitchedMusicServer.isHolding = false
+            let isOpen = await eventually { player.engine.currentTrack?.title == "two" && player.engine.status != .loading }
+            XCTAssertTrue(isOpen, "\(end)")
+
+            XCTAssertEqual(player.currentQueueIndex, 2)
+            XCTAssertNil(player.lastPlaybackError, "\(end)")
+            XCTAssertEqual(player.isPlaying, end == .meanwhile, "\(end)")
+            XCTAssertEqual(player.playbackStatus, end == .meanwhile ? .playing : .paused, "\(end)")
+            if end == .afterwards {
+                callEnds(player, musicGoesOn: true)
+                XCTAssertTrue(player.isPlaying, "The music goes on after the call")
+            }
+            player.stopPlayback()
+        }
     }
 
     /// A queue saved by an older version has no songs of a server in it, and an older version reads the new one.
