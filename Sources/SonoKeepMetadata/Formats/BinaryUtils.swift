@@ -285,6 +285,16 @@ internal enum TagParseHelpers {
         return count
     }
 
+    static func believableTrackNumber(_ n: Int?) -> Int? {
+        guard let n, (1...9_999).contains(n) else { return nil }
+        return n
+    }
+
+    static func believableDiscOrMovementNumber(_ n: Int?) -> Int? {
+        guard let n, (1...999).contains(n) else { return nil }
+        return n
+    }
+
     static func parsePair(_ raw: String) -> (Int?, Int?) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (nil, nil) }
@@ -295,6 +305,16 @@ internal enum TagParseHelpers {
         let first = parts.first.flatMap { Int($0) }
         let second = parts.count > 1 ? Int(parts[1]) : nil
         return (first, second)
+    }
+
+    static func parseTrackPair(_ raw: String) -> (Int?, Int?) {
+        let (n, total) = parsePair(raw)
+        return (believableTrackNumber(n), believableTrackNumber(total))
+    }
+
+    static func parseDiscOrMovementPair(_ raw: String) -> (Int?, Int?) {
+        let (n, total) = parsePair(raw)
+        return (believableDiscOrMovementNumber(n), believableDiscOrMovementNumber(total))
     }
 
     /// True for track/disc values with text but no number the app can show, such as vinyl-style "A1".

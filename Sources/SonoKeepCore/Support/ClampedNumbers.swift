@@ -61,11 +61,11 @@ public extension Track {
         originalYear = originalYear.flatMap { (1000...2100).contains($0) ? $0 : nil }
         bpm = optional(bpm, upTo: 9_999)
         dynamicRangeDR = optional(dynamicRangeDR, upTo: 1_000)
-        trackNumber = optional(trackNumber, upTo: 999_999)
-        trackTotal = optional(trackTotal, upTo: 999_999)
-        discNumber = optional(discNumber, upTo: 999_999)
-        discTotal = optional(discTotal, upTo: 999_999)
-        movementNumber = optional(movementNumber, upTo: 999_999)
-        movementTotal = optional(movementTotal, upTo: 999_999)
+        trackNumber = trackNumber.flatMap { (1...9_999).contains($0) ? $0 : nil }
+        trackTotal = trackTotal.flatMap { (1...9_999).contains($0) ? $0 : nil }
+        discNumber = discNumber.flatMap { (1...999).contains($0) ? $0 : nil }
+        discTotal = discTotal.flatMap { (1...999).contains($0) ? $0 : nil }
+        movementNumber = movementNumber.flatMap { (1...999).contains($0) ? $0 : nil }
+        movementTotal = movementTotal.flatMap { (1...999).contains($0) ? $0 : nil }
     }
 }

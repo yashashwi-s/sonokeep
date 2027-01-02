@@ -526,13 +526,13 @@ public enum ID3TagCodec {
                 TagParseHelpers.appendUnique(vals, to: &v2Conductors)
             case "TRCK":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
-                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    let (n, total) = TagParseHelpers.parseTrackPair(raw)
                     if let n { track.trackNumber = n }
                     if let total { track.trackTotal = total }
                 }
             case "TPOS":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
-                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    let (n, total) = TagParseHelpers.parseDiscOrMovementPair(raw)
                     if let n { track.discNumber = n }
                     if let total { track.discTotal = total }
                 }
@@ -572,7 +572,7 @@ public enum ID3TagCodec {
                 }
             case "MVIN":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
-                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    let (n, total) = TagParseHelpers.parseDiscOrMovementPair(raw)
                     if let n { track.movementNumber = n }
                     if let total { track.movementTotal = total }
                 }

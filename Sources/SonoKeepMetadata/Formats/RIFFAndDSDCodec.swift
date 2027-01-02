@@ -367,7 +367,7 @@ public enum RIFFAndDSDCodec {
                 case "ICOP": if track.copyright == nil { track.copyright = text }
                 case "ITRK", "IPRT":
                     if track.trackNumber == nil {
-                        let (n, t) = TagParseHelpers.parsePair(text)
+                        let (n, t) = TagParseHelpers.parseTrackPair(text)
                         track.trackNumber = n
                         if let t { track.trackTotal = t }
                     }
@@ -1522,11 +1522,11 @@ public enum RIFFAndDSDCodec {
                 track.year = y
             }
         case "WM/TRACKNUMBER":
-            let (n, t) = TagParseHelpers.parsePair(strVal)
+            let (n, t) = TagParseHelpers.parseTrackPair(strVal)
             if let n { track.trackNumber = n }
             if let t { track.trackTotal = t }
         case "WM/PARTOFSET":
-            let (n, t) = TagParseHelpers.parsePair(strVal)
+            let (n, t) = TagParseHelpers.parseDiscOrMovementPair(strVal)
             if let n { track.discNumber = n }
             if let t { track.discTotal = t }
         case "WM/PUBLISHER": track.recordLabel = strVal

@@ -260,6 +260,69 @@ final class DamagedFileTests: XCTestCase {
         }
     }
 
+    /// Zero, negative, and huge track/disc/movement numbers are ignored, while real box sets (disc 30, track 150) stay.
+    /// Editing the title also keeps an unedited total from a partial tag such as "-5/12".
+    func testImpossibleTrackDiscAndMovementNumbersAreIgnored() throws {
+        func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
+        }
+        func makeMP3(trck: String, tpos: String, mvin: String) -> Data {
+            let frames = joined(
+                frame("TIT2", joined([3], Array("Song".utf8))),
+                frame("TRCK", joined([3], Array(trck.utf8))),
+                frame("TPOS", joined([3], Array(tpos.utf8))),
+                frame("MVIN", joined([3], Array(mvin.utf8)))
+            )
+            var file = joined(Array("ID3".utf8), [4, 0, 0, 0, 0, 0, UInt8(frames.count)], frames)
+            for _ in 0..<20 { file += joined([0xFF, 0xFB, 0x90, 0x64], [UInt8](repeating: 0, count: 413)) }
+            return Data(file)
+        }
+
+        // Real unusual values stay: box-set disc 30/50, track 150/200, movement 32/32.
+        let boxURL = tempDir.appendingPathComponent("boxset.mp3")
+        try makeMP3(trck: "150/200", tpos: "30/50", mvin: "32/32").write(to: boxURL)
+        let (box, _) = try MetadataIO.readTrack(at: boxURL)
+        XCTAssertEqual(box.trackNumber, 150)
+        XCTAssertEqual(box.trackTotal, 200)
+        XCTAssertEqual(box.discNumber, 30)
+        XCTAssertEqual(box.discTotal, 50)
+        XCTAssertEqual(box.movementNumber, 32)
+        XCTAssertEqual(box.movementTotal, 32)
+
+        // Zero and random huge values are dropped.
+        let badURL = tempDir.appendingPathComponent("badnums.mp3")
+        try makeMP3(trck: "50000/99999", tpos: "0/0", mvin: "123456/654321").write(to: badURL)
+        let (bad, _) = try MetadataIO.readTrack(at: badURL)
+        XCTAssertNil(bad.trackNumber)
+        XCTAssertNil(bad.trackTotal)
+        XCTAssertNil(bad.discNumber)
+        XCTAssertNil(bad.discTotal)
+        XCTAssertNil(bad.movementNumber)
+        XCTAssertNil(bad.movementTotal)
+
+        // Partial tag with impossible number and valid total keeps total across a title edit.
+        let partialURL = tempDir.appendingPathComponent("partial.mp3")
+        let partialBytes = makeMP3(trck: "-5/12", tpos: "0/2", mvin: "-2/4")
+        try partialBytes.write(to: partialURL)
+        var (partial, _) = try MetadataIO.readTrack(at: partialURL)
+        XCTAssertNil(partial.trackNumber)
+        XCTAssertEqual(partial.trackTotal, 12)
+        XCTAssertNil(partial.discNumber)
+        XCTAssertEqual(partial.discTotal, 2)
+        XCTAssertNil(partial.movementNumber)
+        XCTAssertEqual(partial.movementTotal, 4)
+
+        partial.title = "Renamed"
+        let rewritten = try MetadataIO.serializeUpdatedFile(
+            originalData: partialBytes, fileExtension: "mp3", track: partial, artworks: []
+        )
+        let (reread, _) = try MetadataIO.readTrack(data: rewritten, at: partialURL)
+        XCTAssertEqual(reread.title, "Renamed")
+        XCTAssertEqual(reread.trackTotal, 12)
+        XCTAssertEqual(reread.discTotal, 2)
+        XCTAssertEqual(reread.movementTotal, 4)
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {

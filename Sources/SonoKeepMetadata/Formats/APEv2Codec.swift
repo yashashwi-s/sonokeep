@@ -567,17 +567,17 @@ public enum APEv2Codec {
             case "WORK": track.work = first
             case "MOVEMENT", "MOVEMENTNAME": track.movement = first
             case "MOVEMENTNUMBER":
-                let (n, t) = TagParseHelpers.parsePair(first)
+                let (n, t) = TagParseHelpers.parseDiscOrMovementPair(first)
                 if let n { track.movementNumber = n }
                 if let t { track.movementTotal = t }
             case "MOVEMENTTOTAL":
-                if let t = Int(first) { track.movementTotal = t }
+                if let t = TagParseHelpers.believableDiscOrMovementNumber(Int(first)) { track.movementTotal = t }
             case "TRACK":
-                let (n, t) = TagParseHelpers.parsePair(first)
+                let (n, t) = TagParseHelpers.parseTrackPair(first)
                 if let n { track.trackNumber = n }
                 if let t { track.trackTotal = t }
             case "DISC":
-                let (n, t) = TagParseHelpers.parsePair(first)
+                let (n, t) = TagParseHelpers.parseDiscOrMovementPair(first)
                 if let n { track.discNumber = n }
                 if let t { track.discTotal = t }
             case "YEAR", "DATE":

@@ -69,23 +69,23 @@ public enum VorbisCommentCodec {
             case "MOVEMENT", "MOVEMENTNAME":
                 if !trimmed.isEmpty { track.movement = trimmed }
             case "MOVEMENTNUMBER":
-                let (n, total) = TagParseHelpers.parsePair(trimmed)
+                let (n, total) = TagParseHelpers.parseDiscOrMovementPair(trimmed)
                 if let n { track.movementNumber = n }
                 if let total { track.movementTotal = total }
             case "MOVEMENTTOTAL":
-                if let t = Int(trimmed) { track.movementTotal = t }
+                if let t = TagParseHelpers.believableDiscOrMovementNumber(Int(trimmed)) { track.movementTotal = t }
             case "TRACKNUMBER":
-                let (n, total) = TagParseHelpers.parsePair(trimmed)
+                let (n, total) = TagParseHelpers.parseTrackPair(trimmed)
                 if let n { track.trackNumber = n }
                 if let total { track.trackTotal = total }
             case "TRACKTOTAL", "TOTALTRACKS":
-                if let t = Int(trimmed) { track.trackTotal = t }
+                if let t = TagParseHelpers.believableTrackNumber(Int(trimmed)) { track.trackTotal = t }
             case "DISCNUMBER":
-                let (n, total) = TagParseHelpers.parsePair(trimmed)
+                let (n, total) = TagParseHelpers.parseDiscOrMovementPair(trimmed)
                 if let n { track.discNumber = n }
                 if let total { track.discTotal = total }
             case "DISCTOTAL", "TOTALDISCS":
-                if let t = Int(trimmed) { track.discTotal = t }
+                if let t = TagParseHelpers.believableDiscOrMovementNumber(Int(trimmed)) { track.discTotal = t }
             case "DATE", "YEAR":
                 if let y = TagParseHelpers.parseYear(from: trimmed) {
                     if key == "DATE" || track.releaseDate == nil {
