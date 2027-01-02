@@ -1819,7 +1819,7 @@ public enum ID3TagCodec {
         var result: [String] = []
         // Many taggers write one byte-order mark for the whole list, so later strings follow the first one.
         let listByteOrder: Data? = {
-            guard encoding == 1, data.count >= 2 else { return nil }
+            guard isUTF16Encoding(encoding), data.count >= 2 else { return nil }
             let mark = Data(data.prefix(2))
             return mark == Data([0xFF, 0xFE]) || mark == Data([0xFE, 0xFF]) ? mark : nil
         }()
@@ -1853,17 +1853,35 @@ public enum ID3TagCodec {
 
     private static func decodeWithZeros(_ data: Data, encoding: UInt8) -> String {
         guard !data.isEmpty else { return "" }
+        let base = data.startIndex
         switch encoding {
         case 0: // ISO-8859-1
             return String(data: data, encoding: .isoLatin1) ?? String(decoding: data, as: UTF8.self)
-        case 1: // UTF-16 with BOM
-            if data.count >= 2 && data[0] == 0xFF && data[1] == 0xFE {
+        case 1: // UTF-16 with BOM (Windows taggers sometimes omit the BOM and write UTF-16LE)
+            if data.count >= 2 && data[base] == 0xFF && data[base + 1] == 0xFE {
                 return String(data: Data(data.dropFirst(2)), encoding: .utf16LittleEndian) ?? ""
-            } else if data.count >= 2 && data[0] == 0xFE && data[1] == 0xFF {
+            } else if data.count >= 2 && data[base] == 0xFE && data[base + 1] == 0xFF {
                 return String(data: Data(data.dropFirst(2)), encoding: .utf16BigEndian) ?? ""
             }
-            return String(data: data, encoding: .utf16) ?? ""
-        case 2: // UTF-16BE
+            var evenZeros = 0, oddZeros = 0
+            let pairCount = data.count / 2
+            for p in 0..<pairCount {
+                if data[base + p * 2] == 0x00 { evenZeros += 1 }
+                if data[base + p * 2 + 1] == 0x00 { oddZeros += 1 }
+            }
+            if oddZeros > evenZeros {
+                return String(data: data, encoding: .utf16LittleEndian) ?? ""
+            }
+            if evenZeros > oddZeros {
+                return String(data: data, encoding: .utf16BigEndian) ?? ""
+            }
+            return String(data: data, encoding: .utf16LittleEndian) ?? String(data: data, encoding: .utf16) ?? ""
+        case 2: // UTF-16BE (honor and strip an accidental BOM if a tagger wrote one)
+            if data.count >= 2 && data[base] == 0xFF && data[base + 1] == 0xFE {
+                return String(data: Data(data.dropFirst(2)), encoding: .utf16LittleEndian) ?? ""
+            } else if data.count >= 2 && data[base] == 0xFE && data[base + 1] == 0xFF {
+                return String(data: Data(data.dropFirst(2)), encoding: .utf16BigEndian) ?? ""
+            }
             return String(data: data, encoding: .utf16BigEndian) ?? ""
         default: // 3 = UTF-8
             return String(decoding: data, as: UTF8.self)

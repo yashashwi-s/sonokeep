@@ -461,6 +461,33 @@ final class DamagedFileTests: XCTestCase {
         XCTAssertEqual(reread.comment, longComment)
     }
 
+    /// Windows taggers sometimes write UTF-16LE without a BOM (encoding 1) or put a BOM in encoding 2 (UTF-16BE).
+    func testUTF16WithoutBOMAndEncoding2WithBOMDecodeCleanly() throws {
+        let title = "Café 日本語 54"
+        let le = Array(title.data(using: .utf16LittleEndian)!)
+        let be = Array(title.data(using: .utf16BigEndian)!)
+
+        func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
+        }
+        let variants: [(name: String, payload: [UInt8])] = [
+            ("enc1_le_nobom", [1] + le),
+            ("enc1_be_nobom", [1] + be),
+            ("enc2_be_bom", [2, 0xFE, 0xFF] + be),
+            ("enc2_le_bom", [2, 0xFF, 0xFE] + le),
+            ("enc2_be_spec", [2] + be)
+        ]
+        for (index, item) in variants.enumerated() {
+            let tit2 = frame("TIT2", item.payload)
+            var file = joined(Array("ID3".utf8), [4, 0, 0, 0, 0, 0, UInt8(tit2.count)], tit2)
+            for _ in 0..<20 { file += joined([0xFF, 0xFB, 0x90, 0x64], [UInt8](repeating: 0, count: 413)) }
+            let url = tempDir.appendingPathComponent("utf16-\(index).mp3")
+            try Data(file).write(to: url)
+            let (track, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertEqual(track.title, title, item.name)
+        }
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
