@@ -4397,6 +4397,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// Recovers cleanly when iOS stops `AVAudioEngine` due to AirPlay handoff, Bluetooth HFP↔A2DP
     /// profile switches, or async USB-C DAC configuration changes (prevents permanent silent stall).
     public func handleEngineConfigurationChange() {
+        // The sound system was started anew and the song is about to be opened again. Without an engine to start, this
+        // would take it for paused, and it would be opened silent.
+        guard renderContext != nil else { return }
         if enableAudioSession {
             refreshCurrentRoute(notify: true)
             let sessionRate = AVAudioSession.sharedInstance().sampleRate

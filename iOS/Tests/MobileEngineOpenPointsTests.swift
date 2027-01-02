@@ -540,6 +540,23 @@ final class MobileEngineOpenPointsTests: XCTestCase {
     }
 
     /// Stopping playback right after mediaServicesWereReset must not resurrect playback when the reset Task executes.
+    /// The old sound output reports its end right after iOS has started the sound system anew. The music stayed off.
+    @MainActor
+    func testAWaitingReportOfTheOldOutputDoesNotSilenceTheMusicAfterARestartOfTheSoundSystem() async throws {
+        let one = try writeSong("One")
+        let engine = makeEngine(Gate())
+        defer { engine.stop() }
+        try await engine.play(track: one)
+        XCTAssertEqual(engine.status, .playing)
+        engine.handleMediaServicesReset()
+        XCTAssertNil(engine.renderContext)
+        engine.handleEngineConfigurationChange()
+        let isOpenedAgain = await eventually { engine.renderContext != nil && engine.status != .loading }
+        XCTAssertTrue(isOpenedAgain)
+        XCTAssertEqual(engine.currentTrack?.id, one.id)
+        XCTAssertEqual(engine.status, .playing)
+    }
+
     @MainActor
     func testMediaServicesResetStaysStoppedIfStopArrivedBeforeItRan() async throws {
         let one = try writeSong("One")
