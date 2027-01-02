@@ -244,4 +244,59 @@ final class NeonAudioStandardsTests: XCTestCase {
         let triadEnergy = res.chromaProfile[0] + res.chromaProfile[4] + res.chromaProfile[7]
         XCTAssertGreaterThan(triadEnergy, 0.8, "Expected C-E-G chroma energy to dominate, got \(triadEnergy)")
     }
+
+    // MARK: - 3. ITU-R BS.1770-4 / BS.1770-5 6.1 & 7.1 Surround Channel Weights
+
+    func testLoudnessChannelWeightsFollowBS1770For61And71Surround() {
+        let sur = LoudnessChannelWeights.surround
+
+        // 5.1 (L, R, C, LFE, Ls, Rs): Ls/Rs at slots 4 & 5 carry +1.5 dB; LFE excluded.
+        let weights51 = (0..<6).map { LoudnessChannelWeights.weight(channel: $0, of: 6) }
+        XCTAssertEqual(weights51, [1, 1, 1, 0, sur, sur])
+
+        // 6.1 (L, R, C, LFE, Ls, Rs, Cs): rear center Cs (180 deg, slot 6) has unity weight 1.0.
+        let weights61 = (0..<7).map { LoudnessChannelWeights.weight(channel: $0, of: 7) }
+        XCTAssertEqual(weights61, [1, 1, 1, 0, sur, sur, 1])
+
+        // 7.1 (L, R, C, LFE, Ls, Rs, Lrs, Rrs): rear surrounds Lrs/Rrs (±135..150 deg, slots 6 & 7)
+        // have unity weight 1.0 per ITU-R BS.1770-4 / BS.1770-5 Table 3 and Report BS.2217.
+        let weights71 = (0..<8).map { LoudnessChannelWeights.weight(channel: $0, of: 8) }
+        XCTAssertEqual(weights71, [1, 1, 1, 0, sur, sur, 1, 1])
+
+        // End-to-end BroadcastLoudnessDetector verification at 48 kHz on isolated 7.1 rear surrounds
+        // (slots 6 & 7 at -23 dBFS peak 1 kHz sine -> exact -23.0 LUFS, not -21.5 LUFS) and all 7 active channels.
+        let sr = 48_000.0
+        let frames = 48_000 * 5
+        let amp23 = Float(pow(10.0, -23.0 / 20.0))
+        let amp28 = Float(pow(10.0, -28.0 / 20.0))
+        let omega = 2.0 * Double.pi * 1_000.0 / sr
+
+        var rearOnly = [Float](repeating: 0, count: frames * 8)
+        var allSeven = [Float](repeating: 0, count: frames * 8)
+        for i in 0..<frames {
+            let s = Float(sin(omega * Double(i)))
+            let base = i * 8
+            rearOnly[base + 6] = amp23 * s
+            rearOnly[base + 7] = amp23 * s
+            for ch in [0, 1, 2, 4, 5, 6, 7] {
+                allSeven[base + ch] = amp28 * s
+            }
+        }
+
+        var detRear = BroadcastLoudnessDetector(sampleRate: sr)
+        rearOnly.withUnsafeBufferPointer { buf in
+            detRear.processInterleaved(buf.baseAddress!, frameCount: frames, channels: 8, sampleRate: sr)
+        }
+        XCTAssertEqual(Double(detRear.integratedLUFS), -23.0, accuracy: 0.05,
+                       "7.1 rear surrounds (Lrs/Rrs) must have unity BS.1770 weight (0 dB, not +1.5 dB)")
+
+        var detAll = BroadcastLoudnessDetector(sampleRate: sr)
+        allSeven.withUnsafeBufferPointer { buf in
+            detAll.processInterleaved(buf.baseAddress!, frameCount: frames, channels: 8, sampleRate: sr)
+        }
+        // Expected: -28.0 + 10*log10((5*1.0 + 2*1.4125375446227544) / 2.0) = -22.075 LUFS
+        let expectedAll = -28.0 + 10.0 * log10((5.0 + 2.0 * sur) / 2.0)
+        XCTAssertEqual(Double(detAll.integratedLUFS), expectedAll, accuracy: 0.05,
+                       "7.1 all-channel integrated loudness must match ITU-R BS.1770-4 / BS.2217")
+    }
 }
