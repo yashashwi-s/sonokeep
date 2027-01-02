@@ -49,7 +49,7 @@ final class ZZPictureTests: XCTestCase {
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        window.orderFrontRegardless()
+        window.showForTest(forPicture: true)
         for _ in 0..<turns {
             host.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
@@ -99,7 +99,7 @@ final class ZZPictureTests: XCTestCase {
             state.playbackProgress.durationSeconds = 240
             state.playbackProgress.currentTimeSeconds = 80
         }
-        await robot.show()
+        await robot.show(forPicture: true)
         return robot
     }
 
@@ -147,7 +147,7 @@ final class ZZPictureTests: XCTestCase {
     func testAnEmptyLibrary() async throws {
         let robot = try await MacRobot(size: small, tracks: []) { $0.destination = .allTracks }
         defer { robot.close() }
-        await robot.show()
+        await robot.show(forPicture: true)
         for (name, page) in [("empty-songs", SidebarDestination.allTracks), ("empty-home", .home), ("empty-artists", .artists)] {
             robot.state.destination = page
             await robot.settle(1.2)

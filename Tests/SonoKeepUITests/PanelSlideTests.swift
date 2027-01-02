@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepUI
 
 /// Customize and the right panel must slide, and the window must not stand still meanwhile.
@@ -26,7 +27,7 @@ final class PanelSlideTests: XCTestCase {
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        window.orderBack(nil)
+        window.showForTest()
         addTeardownBlock { @MainActor in window.contentView = nil; window.close() }
         try await Task.sleep(for: .seconds(1.5))
         return (state, window)
@@ -49,28 +50,31 @@ final class PanelSlideTests: XCTestCase {
         return slide
     }
 
+    /// The panel comes in over many steps, and the page below it is laid out once for each way.
     func testTheRightPanelSlides() async throws {
         let (state, window) = try await openWindow()
-        func panelWidth() -> CGFloat {
-            var found: CGFloat = 0
-            func look(_ view: NSView, _ depth: Int) {
-                if let split = view as? NSSplitView, split.isVertical, split.arrangedSubviews.count > 1, let last = split.arrangedSubviews.last {
-                    let layer = last.layer?.presentation() ?? last.layer
-                    let edge = split.convert(NSPoint(x: last.frame.minX, y: 0), to: nil).x + (layer.map { $0.frame.minX - last.frame.minX } ?? 0)
-                    if last.frame.width < 600 { found = max(found, max(0, 1500 - edge)) }
-                }
-                view.subviews.forEach { look($0, depth + 1) }
-            }
-            look(window.contentView!, 0)
-            return found
+        let content = try XCTUnwrap(window.contentView)
+        // A small screen gives the window less than it asked for.
+        let wide = content.frame.width
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        /// How much of the panel can be seen.
+        func panel() -> CGFloat {
+            all(content).filter { (256...421).contains($0.frame.width) && $0.frame.height > 300 }.map { view in
+                max(0, wide - view.convert(view.bounds, to: nil).minX)
+            }.filter { $0 <= 430 }.max() ?? 0
         }
-        for page in [SidebarDestination.home, .allTracks, .albums] {
-            state.destination = page
+        func page() -> CGFloat { all(content).compactMap { $0 as? NSSplitView }.map(\.frame.width).max() ?? 0 }
+        for destination in [SidebarDestination.home, .allTracks, .albums] {
+            state.destination = destination
             try await Task.sleep(for: .seconds(1))
-            for open in [true, false] {
-                let slide = try await watch(0.8, panelWidth) { state.setStudioRightPanelVisible(open) }
+            for opens in [true, false] {
+                var pages: [CGFloat] = []
+                let slide = try await watch(0.8, { pages.append(page()); return panel() }) { state.setStudioRightPanelVisible(opens) }
                 let steps = Set(slide.widths.map { Int($0) })
-                print("SLIDE right panel, \(page), \(open ? "opens" : "closes"): \(steps.count) steps, longest stand-still \(Int(slide.longestGap * 1000)) ms, busy \(Int(slide.busy * 1000)) ms, widths \(steps.sorted().prefix(40))")
+                print("SLIDE right panel, \(destination), \(opens ? "opens" : "closes"): \(steps.count) steps, longest stand-still \(Int(slide.longestGap * 1000)) ms, busy \(Int(slide.busy * 1000)) ms, page \(Set(pages).sorted()), \(steps.sorted())")
+                XCTAssertEqual(page(), opens ? wide - 301 : wide, accuracy: 1, "\(destination)")
+                XCTAssertGreaterThan(steps.count, 4, "\(destination): it jumps")
+                XCTAssertLessThanOrEqual(Set(pages).count, 2, "\(destination): the page is laid out more than once")
             }
         }
     }

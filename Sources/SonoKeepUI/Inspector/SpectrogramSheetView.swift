@@ -377,7 +377,7 @@ public struct SpectrogramSheetView: View {
         .padding(SKTokens.space16)
         .frame(minWidth: 820, idealWidth: 900, minHeight: 480, idealHeight: 560)
         .background(palette.background)
-        .tint(palette.buttonTint)
+        .tint(palette.ink)
         .navigationTitle(track.displayTitle)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(verdictSentence)

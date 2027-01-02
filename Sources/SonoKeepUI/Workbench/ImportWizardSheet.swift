@@ -480,7 +480,7 @@ public struct ImportWizardSheet: View {
         }
         .frame(minWidth: 640, idealWidth: 700, minHeight: 480, idealHeight: 540)
         .background(palette.background)
-        .tint(palette.buttonTint)
+        .tint(palette.ink)
         .onDisappear {
             if isRunningDryRun { work?.counter.requestStop() }
         }

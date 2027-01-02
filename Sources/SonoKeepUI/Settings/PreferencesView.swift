@@ -1835,7 +1835,6 @@ private struct AudioSettingsPane: View {
             SettingsSectionCard(title: String(localized: "Output Devices & Hardware")) {
                 AudioDevicePickerView(embedded: true)
                     .environmentObject(appState)
-                    .tint(palette.buttonTint)
                     .padding(14)
             }
 
@@ -1858,7 +1857,6 @@ private struct AudioSettingsPane: View {
                                 if !editing { flushSliderSave() }
                             }
                         )
-                        .tint(palette.accent)
                         .accessibilityLabel("Crossfade")
                         .accessibilityValue(
                             appState.preferences.crossfadeSeconds <= 0.05
@@ -1925,7 +1923,6 @@ private struct AudioSettingsPane: View {
                                 if !editing { flushSliderSave() }
                             }
                         )
-                        .tint(palette.accent)
                         .accessibilityLabel("Pause fade")
                         .accessibilityValue("\(String(format: "%.0f", appState.preferences.pauseFadeMilliseconds)) milliseconds")
                         .frame(width: 190)
@@ -1992,7 +1989,6 @@ private struct AudioSettingsPane: View {
                                 if !editing { flushSliderSave() }
                             }
                         )
-                        .tint(palette.accent)
                         .accessibilityLabel("ReplayGain preamp")
                         .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.preampDb)) decibels")
                         .frame(width: 190)
@@ -2022,7 +2018,6 @@ private struct AudioSettingsPane: View {
                                 if !editing { flushSliderSave() }
                             }
                         )
-                        .tint(palette.accent)
                         .accessibilityLabel("Preamp without ReplayGain")
                         .accessibilityValue("\(shownNumber("%+.1f", appState.preferences.replayGain.nonReplayGainPreampDb)) decibels")
                         .frame(width: 190)

@@ -14,9 +14,7 @@ public struct MainWindowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
-    @State private var panelStillSlidesIn = false
-    @State private var panelStillSlidesOut = false
-    @State private var panelOpenedAt = Date.distantPast
+    @AppStorage("sonokeep.rightPanelWidth.v1") private var rightPanelWidth: Double = 300
     @State private var availableDecades: [Int] = []
     @State private var availableGenres: [String] = []
     @State private var selectedPromoteSourceID: UUID?
@@ -76,41 +74,8 @@ public struct MainWindowView: View {
                          seed: appState.activeArtworkSeed, increaseContrast: colorSchemeContrast == .increased)
     }
 
-    private var rightPanelPresentedBinding: Binding<Bool> {
-        Binding(
-            get: { (!appState.studioWorkspace.rightPanelSlots.isEmpty && !panelStillSlidesOut) || panelStillSlidesIn },
-            set: { isPresented in
-                guard isPresented else {
-                    // Held back by the lines below, nobody can close it.
-                    guard !panelStillSlidesOut else { return }
-                    guard Date().timeIntervalSince(panelOpenedAt) < 0.45 else { return appState.setStudioRightPanelVisible(false) }
-                    // The other way round: this speaks of the panel that was closed a moment ago and still slid out when the
-                    // next one was opened. That one must stay, and slides in right after.
-                    panelStillSlidesOut = true
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(450))
-                        panelStillSlidesOut = false
-                    }
-                    return
-                }
-                // SwiftUI also writes this for a panel that still slides in. When it was closed again in that moment, by Undo or
-                // a second click, the system forgets about the closing. So it slides in, and is closed right after that.
-                guard appState.studioWorkspace.rightPanelSlots.isEmpty, !panelStillSlidesIn else { return }
-                panelStillSlidesIn = true
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(450))
-                    panelStillSlidesIn = false
-                }
-            }
-        )
-    }
-
-    /// How narrow the page between the two sides may get. Since macOS 26 the page runs on below the right panel, and the system counts
-    /// the panel twice when it adds up what the window needs. With more than nothing here, the panel is pushed out of small windows.
-    private static var narrowestPage: CGFloat {
-        if #available(macOS 26.0, *) { return 0 }
-        return 240
-    }
+    /// Sidebar and page keep what they need, also in the smallest window.
+    private var widestRightPanel: CGFloat { min(420, max(256, width - 520)) }
 
     private var navigationWorkspace: some View {
         let palette = resolvedPalette
@@ -161,7 +126,7 @@ public struct MainWindowView: View {
                 RunningWorkStrip(work: appState.musicRoot.runningWork)
             }
             .background(palette.background)
-            .frame(minWidth: Self.narrowestPage)
+            .frame(minWidth: 240)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
             .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0, showsSubtitle ? 1 : 0, appState.isListReady ? 1 : 0]) {
@@ -179,7 +144,11 @@ public struct MainWindowView: View {
             }
             .onDisappear { toolbarName.handOn() }
         }
-        .inspectorCompat(isPresented: rightPanelPresentedBinding, minWidth: 256, idealWidth: 300, maxWidth: 420) {
+        .modifier(SlidingSidePanel(
+            isPresented: !appState.studioWorkspace.rightPanelSlots.isEmpty,
+            width: Binding(get: { CGFloat(rightPanelWidth) }, set: { rightPanelWidth = Double($0) }), widths: 256...widestRightPanel, usualWidth: 300,
+            hairline: palette.hairline, background: palette.background
+        ) {
             RightSidePanelView()
                 .overlay {
                     if appState.studioPresented && appState.studioTab == .layout
@@ -187,10 +156,7 @@ public struct MainWindowView: View {
                         Rectangle().strokeBorder(palette.selectionBorder, lineWidth: 2).allowsHitTesting(false)
                     }
                 }
-        }
-        .onChange(of: appState.studioWorkspace.rightPanelSlots.isEmpty) { _, isClosed in
-            if !isClosed { panelOpenedAt = Date() }
-        }
+        })
     }
 
     private var destinationSupportsLibrarySearch: Bool {

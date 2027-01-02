@@ -409,10 +409,11 @@ struct StudioSlotControl: View {
     @EnvironmentObject private var state: AppState
     let index: Int
     var compact = false
+    /// Shown while the closed panel slides out.
+    var lastSlot: StudioRightPanelSlot?
     private var slots: [StudioRightPanelSlot] { state.studioWorkspace.rightPanelSlots }
     var body: some View {
-        if slots.indices.contains(index) {
-            let slot = slots[index]
+        if let slot = slots.indices.contains(index) ? slots[index] : slots.isEmpty ? lastSlot : nil {
             HStack(spacing: 8) {
                 Menu {
                     ForEach(StudioRightPanelModule.allCases) { module in

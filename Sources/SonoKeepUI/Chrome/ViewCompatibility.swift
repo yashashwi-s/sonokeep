@@ -140,23 +140,6 @@ public extension View {
             action() == .handled ? .handled : .ignored
         }
     }
-
-    /// Presents the right-hand panel as a native inspector.
-    ///
-    /// Keep this free of `if #available(macOS 14.0, *) … else`: the app needs macOS 14 anyway, and in an `else` that
-    /// can never run, the macOS 27 SDK picks view types that macOS 14 and 15 lack. The window then crashes there.
-    func inspectorCompat<InspectorContent: View>(
-        isPresented: Binding<Bool>,
-        minWidth: CGFloat = 260,
-        idealWidth: CGFloat = 300,
-        maxWidth: CGFloat = 400,
-        @ViewBuilder content: @escaping () -> InspectorContent
-    ) -> some View {
-        inspector(isPresented: isPresented) {
-            content()
-                .inspectorColumnWidth(min: minWidth, ideal: idealWidth, max: maxWidth)
-        }
-    }
 }
 
 public extension Section where Parent: View, Content: View, Footer: View {

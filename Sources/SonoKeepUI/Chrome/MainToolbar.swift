@@ -49,21 +49,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
 
     public var body: some CustomizableToolbarContent {
         // Our items never come and go, what changes lives inside an item. See `ToolbarName` for what happened otherwise.
-        ToolbarItem(id: "customize", placement: .primaryAction) {
-            if appState.isScanning {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                        .help(appState.scanStatusText.isEmpty ? String(localized: "Scanning library…") : appState.scanStatusText)
-                        .accessibilityLabel(appState.scanStatusText.isEmpty ? String(localized: "Scanning library") : appState.scanStatusText)
-                    customizeButton
-                }
-            } else {
-                customizeButton
-            }
-        }
-
-        // Default Item 1: View menu (Group By, Layouts, Row Density, Right Panel, Columns, Column Browser, Filter Bar)
+        // View menu (Group By, Layouts, Row Density, Right Panel, Columns, Column Browser, Filter Bar)
         ToolbarItem(id: "view-menu", placement: .primaryAction) {
             Menu {
                 if appState.destination.supportsColumnBrowser {
@@ -140,12 +126,12 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     set: { show in appState.editWorkspace { $0.showStatusBar = show } }
                 ))
             } label: {
-                Label("View", systemImage: "rectangle.3.group")
+                Label("View", systemImage: "square.grid.2x2")
             }
             .help("Themes, Accents, Density, Layouts & View Options")
         }
 
-        // Default Item 2: Column Browser toggle (clean button avoids bright Tahoe blue toggle blobs)
+        // Column Browser. A plain button: a toggle is a bright blob in macOS 26.
         ToolbarItem(id: "column-browser", placement: .primaryAction) {
             let isOn = columnBrowserBinding.wrappedValue
             Button {
@@ -156,7 +142,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     .foregroundStyle(
                         !appState.canToggleColumnBrowser
                             ? palette.tertiaryInk
-                            : (isOn ? palette.accentText : palette.secondaryInk)
+                            : (isOn ? palette.ink : palette.secondaryInk)
                     )
             }
             .disabled(!appState.canToggleColumnBrowser)
@@ -168,7 +154,21 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             .accessibilityValue(isOn ? "On" : "Off")
         }
 
-        // Default Item 3: Unified Right Panel toggle (Queue / Lyrics / Inspector)
+        ToolbarItem(id: "customize", placement: .primaryAction) {
+            if appState.isScanning {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .help(appState.scanStatusText.isEmpty ? String(localized: "Scanning library…") : appState.scanStatusText)
+                        .accessibilityLabel(appState.scanStatusText.isEmpty ? String(localized: "Scanning library") : appState.scanStatusText)
+                    customizeButton
+                }
+            } else {
+                customizeButton
+            }
+        }
+
+        // Right Panel (Queue / Lyrics / Inspector)
         // and behind it the Studio Pass Quick Command Buttons (up to 4 pinned from the shared catalog; none at first).
         ToolbarItem(id: "inspector", placement: .primaryAction) {
             if appState.studioWorkspace.pinnedToolbarCommands.isEmpty {
@@ -186,8 +186,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
     private var customizeButton: some View {
         Button { appState.studioPresented.toggle() } label: {
             Label("Customize", systemImage: "slider.horizontal.3")
-                .labelStyle(.titleAndIcon)
-                .foregroundStyle(appState.studioPresented ? palette.accentText : palette.ink)
+                .foregroundStyle(appState.studioPresented ? palette.ink : palette.secondaryInk)
         }
         .help("Customize (⇧⌘,)")
         .accessibilityValue(appState.studioPresented ? "Open" : "Closed")
@@ -200,7 +199,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         } label: {
             Label("Right Panel", systemImage: "sidebar.trailing")
                 .symbolVariant(isOn ? .fill : .none)
-                .foregroundStyle(isOn ? palette.accentText : palette.secondaryInk)
+                .foregroundStyle(isOn ? palette.ink : palette.secondaryInk)
         }
         .help("Toggle Right Panel (⌥⌘I)")
         .accessibilityValue(isOn ? "On" : "Off")
@@ -221,7 +220,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     .foregroundStyle(
                         !enabled
                             ? palette.tertiaryInk
-                            : (active ? palette.accentText : palette.secondaryInk)
+                            : (active ? palette.ink : palette.secondaryInk)
                     )
             }
             .disabled(!enabled)

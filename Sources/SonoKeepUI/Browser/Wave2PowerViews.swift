@@ -1180,7 +1180,6 @@ public struct PlaybackSpeedPopoverView: View {
                         }
                     }
                 )
-                .tint(palette.accent)
                 .disabled(bypassReason != nil)
                 .accessibilityLabel("Playback speed")
                 .accessibilityValue(badgeLabel)

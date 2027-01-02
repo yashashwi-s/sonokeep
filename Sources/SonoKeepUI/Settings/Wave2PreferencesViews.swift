@@ -101,7 +101,6 @@ public struct PlaybackSettingsView: View {
                                 if !editing { flushSliderSave() }
                             }
                         )
-                        .tint(palette.accent)
                         .accessibilityLabel("Crossfade")
                         .accessibilityValue(
                             appState.preferences.crossfadeSeconds <= 0.05

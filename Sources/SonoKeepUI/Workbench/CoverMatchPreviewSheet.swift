@@ -54,7 +54,7 @@ public struct CoverMatchPreviewSheet: View {
         }
         .frame(minWidth: 660, idealWidth: 740, minHeight: 500, idealHeight: 560)
         .background(palette.background)
-        .tint(palette.buttonTint)
+        .tint(palette.ink)
         .task(id: model.id) {
             if model.autoSearchOnAppear && model.candidates.isEmpty && !model.isSearching {
                 await model.searchOnlineCandidates()

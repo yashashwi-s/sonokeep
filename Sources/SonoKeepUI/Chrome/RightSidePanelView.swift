@@ -13,20 +13,23 @@ public struct RightSidePanelView: View {
     @State private var dropTargetSlotIndex: Int?
     @State private var dropInsertTarget: (slotIndex: Int, tabIndex: Int)?
     @State private var isResizeCursorPushed: Bool = false
+    /// What it showed last, for the moment in which it slides out.
+    @State private var lastSlots: [StudioRightPanelSlot] = []
     public init() {}
 
     public var body: some View {
         let w = appState.studioWorkspace
+        let slots = w.rightPanelSlots.isEmpty ? lastSlots : w.rightPanelSlots
         GeometryReader { geo in
             let height = max(1, geo.size.height - 7)
             let fraction = min(0.75, max(0.25, w.rightPanelSplitFraction + drag / height))
             VStack(spacing: 0) {
-                if let first = w.rightPanelSlots.first {
+                if let first = slots.first {
                     pane(first, index: 0)
-                        .frame(height: w.rightPanelSlots.count == 2 ? height * fraction : geo.size.height)
+                        .frame(height: slots.count == 2 ? height * fraction : geo.size.height)
                         .clipped()
                 }
-                if w.rightPanelSlots.count == 2 {
+                if slots.count == 2 {
                     Capsule().fill(palette.secondaryInk).frame(width: 34, height: 3)
                         .frame(maxWidth: .infinity).frame(height: 7).background(palette.background)
                         .contentShape(Rectangle())
@@ -58,10 +61,13 @@ public struct RightSidePanelView: View {
                         .accessibilityAdjustableAction { direction in
                             appState.editWorkspace { $0.rightPanelSplitFraction = min(0.75, max(0.25, fraction + (direction == .increment ? 0.05 : -0.05))) }
                         }
-                    pane(w.rightPanelSlots[1], index: 1).frame(height: height * (1 - fraction)).clipped()
+                    pane(slots[1], index: 1).frame(height: height * (1 - fraction)).clipped()
                 }
             }
         }.background(palette.background)
+        .onChange(of: w.rightPanelSlots, initial: true) { _, shown in
+            if !shown.isEmpty { lastSlots = shown }
+        }
     }
 
     private func pane(_ slot: StudioRightPanelSlot, index: Int) -> some View {
@@ -74,7 +80,7 @@ public struct RightSidePanelView: View {
             if slot.isTabbed {
                 tabbedSlotHeader(slot, slotIndex: index)
             } else {
-                StudioSlotControl(index: index, compact: true)
+                StudioSlotControl(index: index, compact: true, lastSlot: slot)
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)

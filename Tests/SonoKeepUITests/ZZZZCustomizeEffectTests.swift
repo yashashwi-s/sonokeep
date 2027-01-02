@@ -178,7 +178,7 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
             state.currentTrack = state.allTracks.first
         }
         defer { robot.close() }
-        await robot.show()
+        await robot.show(forPicture: true)
         await robot.settle(1)
         let base = try grab(robot)
         for mode in [StudioSidebarArtworkMode.compact, .sleeve] {

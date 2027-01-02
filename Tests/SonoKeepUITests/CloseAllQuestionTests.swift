@@ -57,7 +57,7 @@ final class CloseAllQuestionTests: XCTestCase {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled, .closable],
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            window.orderFrontRegardless()
+            window.showForTest()
             return window
         }
         defer { windows.forEach { $0.close() } }

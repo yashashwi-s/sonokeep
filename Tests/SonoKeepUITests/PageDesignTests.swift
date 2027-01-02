@@ -27,7 +27,7 @@ final class PageDesignTests: XCTestCase {
     private func opened(_ size: NSSize, dark: Bool = false, _ page: SidebarDestination, songs: [Track]? = nil) async throws -> MacRobot {
         let robot = try await MacRobot(size: size, tracks: songs ?? MacRobot.songs(48)) { $0.destination = page }
         if dark { robot.state.editLook { $0.scheme = .dark } }
-        await robot.show()
+        await robot.show(forPicture: true)
         await robot.settle(1)
         return robot
     }
@@ -95,7 +95,7 @@ final class PageDesignTests: XCTestCase {
     func testTheScrollBarOfTheAlbumsIsInTheWindow() async throws {
         let robot = try await MacRobot(size: NSSize(width: 900, height: 640), tracks: Self.albumSongs) { $0.destination = .albums }
         defer { robot.close() }
-        await robot.show()
+        await robot.show(forPicture: true)
         await robot.settle(0.5)
         func bars() -> [NSRect] {
             robot.views(NSScroller.self).filter { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.height > $0.bounds.width }

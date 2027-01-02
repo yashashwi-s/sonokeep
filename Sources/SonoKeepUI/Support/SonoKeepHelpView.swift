@@ -289,7 +289,7 @@ public struct SonoKeepHelpView: View {
             ReportBugSheetView(onExportDiagnostics: onExportDiagnostics)
                 .environment(\.skPalette, palette)
                 .environment(\.skTextSize, textSize)
-                .tint(palette.buttonTint)
+                .tint(palette.ink)
                 .preferredColorScheme(palette.preferredColorScheme)
         }
     }

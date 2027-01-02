@@ -85,8 +85,8 @@ final class MacRobot {
     }
 
     /// Sheets only open on a window that is on the screen.
-    func show() async {
-        window.orderFrontRegardless()
+    func show(forPicture: Bool = false) async {
+        window.showForTest(forPicture: forPicture)
         await settle(0.4)
     }
 
@@ -190,5 +190,17 @@ final class MacRobot {
                   title: String(format: "Track %05d", index), artists: ["Artist \(index % 40)"],
                   album: String(format: "Album %04d", index / albums), trackNumber: index % albums + 1)
         }
+    }
+}
+
+extension NSWindow {
+    /// On the screen as far as the system is concerned. On somebody's own Mac nothing of it is to be seen, so nobody is disturbed
+    /// at work: it is transparent, or for a picture from the screen behind the desktop.
+    func showForTest(forPicture: Bool = false) {
+        if !TestMachine.isCI {
+            ignoresMouseEvents = true
+            if forPicture { level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1) } else { alphaValue = 0.004 }
+        }
+        orderFrontRegardless()
     }
 }

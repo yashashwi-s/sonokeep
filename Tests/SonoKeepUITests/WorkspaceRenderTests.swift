@@ -95,6 +95,8 @@ final class WorkspaceRenderTests: XCTestCase {
         state.destination = .home
         try await render(MainWindowView(), "home", 1280, 820)
         try await render(MainWindowView(), "home_dark", 1280, 820, dark: true)
+        try await render(MainWindowView(), "toolbar", 1280, 500, includeWindowFrame: true, toolbarDisplayMode: .iconOnly)
+        try await render(MainWindowView(), "toolbar_words", 1280, 500, includeWindowFrame: true, toolbarDisplayMode: .iconAndLabel)
         state.studioPresented = true
         try await render(MainWindowView(), "home_customize", 1440, 900, dark: true)
         state.studioPresented = false

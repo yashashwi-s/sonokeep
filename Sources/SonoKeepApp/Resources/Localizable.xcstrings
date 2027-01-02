@@ -107601,49 +107601,82 @@
         }
       }
     },
-    "Drag to resize Studio": {
-      "extractionState": "manual",
+    "Drag to change the width. Double-click for the usual width.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ziehen, um die Größe des Anpassungsstudios zu ändern"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drag to resize Studio"
+            "value": "Ziehen ändert die Breite. Ein Doppelklick stellt die übliche Breite wieder her."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arrastra para cambiar el tamaño del estudio"
+            "value": "Arrastra para cambiar el ancho. Haz doble clic para volver al ancho habitual."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faites glisser pour redimensionner Studio"
+            "value": "Faites glisser pour changer la largeur. Double-cliquez pour revenir à la largeur habituelle."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ドラッグしてスタジオのサイズを変更"
+            "value": "ドラッグで幅を変更します。ダブルクリックで通常の幅に戻ります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "드래그하여 스튜디오 크기 조절"
+            "value": "드래그하여 너비를 변경합니다. 이중 클릭하면 기본 너비로 돌아갑니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拖移以调整工作室大小"
+            "value": "拖动可更改宽度。双击可恢复默认宽度。"
+          }
+        }
+      }
+    },
+    "Panel width": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Breite der rechten Seitenleiste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancho del panel derecho"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largeur du panneau droit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右パネルの幅"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오른쪽 패널 너비"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右侧面板宽度"
           }
         }
       }
