@@ -935,7 +935,7 @@ public struct EQAndDSPView: View {
     }
 
     private var equalizerPresetPickerControl: some View {
-        Picker("Preset", selection: Binding<String>(
+        RowPicker("Preset", selection: Binding<String>(
             get: { appState.activeEQPreset.id },
             set: { presetID in
                 guard !isProtectedOrBlind else { return }
@@ -1079,7 +1079,7 @@ public struct EQAndDSPView: View {
             .labelsHidden()
             .accessibilityLabel("Enable band \(index + 1)")
 
-            Picker("Filter Type", selection: Binding(
+            RowPicker("Filter Type", selection: Binding(
                 get: { band.filterType },
                 set: { type in
                     updateParametricBand(at: index, immediatePersist: true) { $0.filterType = type }
@@ -1265,7 +1265,7 @@ public struct EQAndDSPView: View {
                 .disabled(isLocked)
             }
 
-            Picker("Headphone Profile", selection: Binding<String>(
+            RowPicker("Headphone Profile", selection: Binding<String>(
                 get: { activeID ?? "" },
                 set: { selectedID in
                     guard !isLocked else { return }
@@ -1372,7 +1372,7 @@ public struct EQAndDSPView: View {
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
-                Picker("ReplayGain Mode", selection: Binding(
+                RowPicker("ReplayGain Mode", selection: Binding(
                     get: { appState.preferences.replayGain.mode },
                     set: { mode in
                         guard !isLocked else { return }
@@ -1504,7 +1504,7 @@ public struct EQAndDSPView: View {
                     .foregroundStyle(.secondary)
                     .help("For headphones. Lets each ear hear a little of the other channel, as it would with speakers.")
                 Spacer()
-                Picker("Crossfeed Preset", selection: Binding(
+                RowPicker("Crossfeed Preset", selection: Binding(
                     get: { activeCrossfeed },
                     set: { preset in
                         guard !isLocked else { return }
@@ -2063,10 +2063,7 @@ private struct VerticalEQFader: View {
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity)
-        .overlay(
-            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                .strokeBorder(isFocused ? palette.accent : Color.clear, lineWidth: 1)
-        )
+        .keyboardRing(isFocused)
         .focusable()
         .focused($isFocused)
         .focusEffectDisabledIfAvailable()

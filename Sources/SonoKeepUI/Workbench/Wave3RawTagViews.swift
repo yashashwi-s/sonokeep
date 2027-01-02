@@ -902,7 +902,7 @@ public struct RawTagsWorkbenchView: View {
         if panel.runModal() == .OK, let dest = panel.url {
             do {
                 try report.exportTextReport().write(to: dest, atomically: true, encoding: .utf8)
-                appState.showToast(String(localized: "Exported Raw Tag Report"), detail: dest.lastPathComponent)
+                appState.showToast(String(localized: "Exported Raw Tag Report"), detail: dest.lastPathComponent, file: dest)
             } catch {
                 writeError = error.plainText
             }

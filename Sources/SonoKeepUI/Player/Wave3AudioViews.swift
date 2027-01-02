@@ -1074,7 +1074,7 @@ public struct AutoEQRoutingView: View {
 
                     Spacer()
 
-                    Picker("Manual Fallback Preset", selection: Binding(
+                    RowPicker("Manual Fallback Preset", selection: Binding(
                         get: { routing.manualFallbackPresetID },
                         set: { presetID in
                             appState.setManualFallbackEQ(presetID: presetID, enabled: routing.manualFallbackEQEnabled)
@@ -1162,7 +1162,7 @@ public struct AutoEQRoutingView: View {
 
             Spacer(minLength: 8)
 
-            Picker("Mode", selection: Binding<String>(
+            RowPicker("Mode", selection: Binding<String>(
                 get: { currentAction.kindTag },
                 set: { newTag in
                     switch newTag {
@@ -1185,7 +1185,7 @@ public struct AutoEQRoutingView: View {
             .frame(width: 160, alignment: .trailing)
 
             if case .usePreset(let presetID) = currentAction {
-                Picker("Device Preset", selection: Binding<String>(
+                RowPicker("Device Preset", selection: Binding<String>(
                     get: { presetID },
                     set: { nextPresetID in
                         appState.setDeviceEQRule(deviceUID: uid, deviceName: name, action: .usePreset(nextPresetID))
@@ -1252,7 +1252,7 @@ public struct AutoEQRoutingView: View {
 
             Spacer(minLength: 6)
 
-            Picker("Genre Preset", selection: Binding<String>(
+            RowPicker("Genre Preset", selection: Binding<String>(
                 get: { rule.presetID },
                 set: { nextPreset in
                     var updated = rule

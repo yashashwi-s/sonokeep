@@ -2226,6 +2226,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     @Published public var toast: ToastNotification?
     public var toastActionHandler: (@MainActor () -> Void)? = nil
+    private var toastTimer: Task<Void, Never>?
+    private var silentOutputToastID: UUID?
     @Published public private(set) var lastReplacedQueueSnapshot: QueueReplacementUndoSnapshot?
     @Published public private(set) var canUndoQueueMutation: Bool = false
     @Published public private(set) var canRedoQueueMutation: Bool = false
@@ -3849,6 +3851,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .sink { [weak self] silence in
                 guard let self else { return }
                 self.systemOutputSilence = silence
+                // Heard again: nothing left to say.
+                if silence == nil, let shown = self.toast?.id, shown == self.silentOutputToastID { self.dismissToast() }
                 if silence == nil { self.warnedSilentOutputUID = nil }
             }
             .store(in: &cancellables)
@@ -11679,10 +11683,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         warnedSilentOutputUID = device.uid
         showToast(
             SystemOutputSilenceText.title(silence, deviceName: device.name),
-            detail: String(localized: "The music is playing, but macOS keeps this output silent."),
+            symbol: "speaker.slash",
             actionTitle: SystemOutputSilenceText.action(silence),
             durationSeconds: 10
         ) { [weak self] in self?.unmuteSystemOutput() }
+        silentOutputToastID = toast?.id
     }
 
     public func unmuteSystemOutput() {
@@ -12400,13 +12405,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         _ title: String,
         detail: String? = nil,
         isError: Bool = false,
+        symbol: String? = nil,
+        file: URL? = nil,
         actionTitle: String? = nil,
         durationSeconds: Double = 3.5,
         action: (@MainActor () -> Void)? = nil
     ) {
         // The first window does the work for all windows. What it has to say belongs where the user is.
         if !isSecondaryWindow, let front = secondaryWindowInFront {
-            front.showToast(title, detail: detail, isError: isError, actionTitle: actionTitle, durationSeconds: durationSeconds, action: action)
+            front.showToast(title, detail: detail, isError: isError, symbol: symbol, file: file,
+                            actionTitle: actionTitle, durationSeconds: durationSeconds, action: action)
             if isError { lastErrorTimestamp = Date() }
             return
         }
@@ -12414,7 +12422,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             lastErrorTimestamp = Date()
             reviewPromptManager.recordSessionError()
         }
-        let item = ToastNotification(title: title, detail: detail, isError: isError, actionTitle: actionTitle)
+        var actionTitle = actionTitle, action = action
+        if let file, action == nil {
+            actionTitle = String(localized: "Show in Finder")
+            action = { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        }
+        let item = ToastNotification(title: title, detail: detail, isError: isError, actionTitle: actionTitle, symbol: symbol)
         self.toast = item
         self.toastActionHandler = action
 
@@ -12431,20 +12444,35 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             )
         }
 
-        let sleepNs = UInt64(max(1.5, action != nil ? max(durationSeconds, 6.0) : durationSeconds) * 1_000_000_000)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: sleepNs)
-            if self?.toast?.id == item.id {
-                self?.toast = nil
-                self?.toastActionHandler = nil
-            }
+        // Long enough to read: a longer message stays longer.
+        let reading = min(10, 1.5 + Double(announcement.count) * 0.05)
+        hideToast(after: max(1.5, durationSeconds, reading, action == nil ? 0 : 6))
+    }
+
+    private func hideToast(after seconds: Double) {
+        toastTimer?.cancel()
+        toastTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.dismissToast()
         }
+    }
+
+    func dismissToast() {
+        toastTimer?.cancel()
+        toast = nil
+        toastActionHandler = nil
+    }
+
+    /// While the pointer is on the message, it stays.
+    func holdToast(_ isHeld: Bool) {
+        guard toast != nil else { return }
+        if isHeld { toastTimer?.cancel() } else { hideToast(after: 2) }
     }
 
     public func triggerToastAction() {
         let handler = toastActionHandler
-        toast = nil
-        toastActionHandler = nil
+        dismissToast()
         handler?()
     }
 

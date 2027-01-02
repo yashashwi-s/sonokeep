@@ -2284,7 +2284,7 @@ private struct YourIPhoneSyncPageView: View {
                                 .foregroundStyle(palette.secondaryInk)
                         }
                         Spacer()
-                        Picker(
+                        RowPicker(
                             "Space limit",
                             selection: Binding<MacSyncSpaceLimitPreset>(
                                 get: { MacSyncSpaceLimitPreset.from(bytes: scope.spaceLimitBytes) },
@@ -2664,7 +2664,7 @@ private struct YourIPhoneSyncPageView: View {
                 Spacer()
 
                 if (scope.includeMostPlayedCount ?? 0) > 0 {
-                    Picker(
+                    RowPicker(
                         "Most Played count",
                         selection: Binding<Int>(
                             get: { scope.includeMostPlayedCount ?? 100 },
@@ -2703,7 +2703,7 @@ private struct YourIPhoneSyncPageView: View {
                 Spacer()
 
                 if (scope.includeRecentlyAddedCount ?? 0) > 0 {
-                    Picker(
+                    RowPicker(
                         "Recently Added count",
                         selection: Binding<Int>(
                             get: { scope.includeRecentlyAddedCount ?? 100 },
@@ -2839,7 +2839,7 @@ private struct YourIPhoneSyncPageView: View {
                             Text("Bitrate for the Rest")
                                 .font(SKTokens.captionFont(textSize, weight: .medium))
                                 .foregroundStyle(palette.secondaryInk)
-                            Picker(
+                            RowPicker(
                                 "Bitrate for the Rest",
                                 selection: Binding(
                                     get: { policy.tailTranscodeBitrateKbps },

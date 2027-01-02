@@ -501,7 +501,7 @@ public struct AudioDevicePickerView: View {
                             .foregroundStyle(palette.secondaryInk)
                     }
                     Spacer()
-                    Picker("Max Sample Rate", selection: Binding<Double>(
+                    RowPicker("Max Sample Rate", selection: Binding<Double>(
                         get: { settingsBinding.wrappedValue.maxSampleRateHz ?? 0 },
                         set: { newVal in
                             var s = settingsBinding.wrappedValue
@@ -526,7 +526,7 @@ public struct AudioDevicePickerView: View {
                         .foregroundStyle(palette.ink)
                         .help("For headphones. Lets each ear hear a little of the other channel, as it would with speakers.")
                     Spacer()
-                    let crossfeedPicker = Picker("Crossfeed", selection: Binding<CrossfeedPreset?>(
+                    let crossfeedPicker = RowPicker("Crossfeed", selection: Binding<CrossfeedPreset?>(
                         get: { settingsBinding.wrappedValue.crossfeedOverride },
                         set: { newPreset in
                             var s = settingsBinding.wrappedValue
@@ -554,7 +554,7 @@ public struct AudioDevicePickerView: View {
                     let resolvedCatalogHP: HeadphoneProfile? = (!currentHPID.isEmpty && cachedCatalogHeadphoneProfile?.id == currentHPID)
                         ? cachedCatalogHeadphoneProfile
                         : nil
-                    Picker("Headphone Profile", selection: Binding<String>(
+                    RowPicker("Headphone Profile", selection: Binding<String>(
                         get: {
                             settingsBinding.wrappedValue.headphoneOverrideIsNone
                                 ? Self.noHeadphoneProfileTag

@@ -188,13 +188,13 @@ struct ArchiveEditionSheet: View {
             Picker("Grid", selection: $options.gridSize) {
                 ForEach(ArchiveEditionOptions.validGridSizes, id: \.self) { n in Text("\(n) × \(n)").tag(n) }
             }.segmentedSwitch()
-            Picker("Format", selection: $options.format) {
+            RowPicker("Format", selection: $options.format) {
                 ForEach(ArchiveEditionFormat.allCases, id: \.self) { Text(LocalizedStringKey($0.displayName)).tag($0) }
             }
-            Picker("Order", selection: $ordering) {
+            RowPicker("Order", selection: $ordering) {
                 ForEach(ArchiveEditionOrdering.allCases, id: \.self) { Text(LocalizedStringKey($0.displayName)).tag($0) }
             }
-            Picker("Finish", selection: $options.treatment) {
+            RowPicker("Finish", selection: $options.treatment) {
                 ForEach(StudioLinerTreatment.allCases) { finish in
                     Group {
                         if finish.isStudioPass && !state.hasStudioPassEntitlement {
@@ -371,7 +371,7 @@ struct ArchiveEditionSheet: View {
             do {
                 try await printer.export(job, database: state.database, cache: state.artworkCache, entitled: entitled, url: url)
                 guard !Task.isCancelled else { return }
-                state.showToast(String(localized: "Archive Edition saved"), detail: url.lastPathComponent)
+                state.showToast(String(localized: "Archive Edition saved"), detail: url.lastPathComponent, file: url)
                 dismiss()
             } catch {
                 if !Task.isCancelled { errorMessage = error.plainText }

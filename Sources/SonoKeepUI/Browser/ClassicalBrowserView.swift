@@ -389,7 +389,7 @@ public struct ClassicalBrowserView: View {
         .accessibilityAction(named: "Play Recording") {
             runTracksAction(ids: rec.trackIDs, plays: true) { await appState.playTracks($0) }
         }
-        .focusable()
+        .quietFocusable()
         .onKeyPressIfAvailable(.return) {
             selectedRecordingID = row.id
             refreshActiveRecording()
@@ -585,7 +585,7 @@ public struct ClassicalBrowserView: View {
             .accessibilityAction(named: "Play Movement") {
                 Task { await appState.playTrack(track, inContext: workMovements) }
             }
-            .focusable()
+            .quietFocusable()
             .onKeyPressIfAvailable(.return) {
                 appState.selectedTrackIDs = [track.id]
                 Task { await appState.playTrack(track, inContext: workMovements) }

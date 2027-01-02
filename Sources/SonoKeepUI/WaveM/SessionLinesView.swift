@@ -281,7 +281,7 @@ struct SessionLinesView: View {
                 }
                 .onChange(of: journey.index) { reader.scrollTo(journey.index) }
             }
-        }.focusable()
+        }.quietFocusable()
         .onKeyPress(keys: [.leftArrow,.rightArrow,.return]) { key in
             if key.key != .return { journey.move(key.key == .leftArrow ? -1 : 1) }
             choose(journey.index)

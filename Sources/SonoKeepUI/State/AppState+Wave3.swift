@@ -1130,7 +1130,7 @@ extension AppState {
             }
             try await opened.createBackup(to: destinationFileURL)
         }
-        showToast(String(localized: "Library Backed Up"), detail: destinationFileURL.lastPathComponent)
+        showToast(String(localized: "Library Backed Up"), detail: destinationFileURL.lastPathComponent, file: destinationFileURL)
     }
 
     /// Isolated per-library session state saved inside `<libraryDir>/library-session.json` (C4).

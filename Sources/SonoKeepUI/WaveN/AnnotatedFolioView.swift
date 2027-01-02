@@ -345,7 +345,7 @@ public struct AnnotatedFolioView: View {
             let md = await appState.exportTrackMarginaliaMarkdown(for: track, items: snapshotItems)
             do {
                 try Data(md.utf8).write(to: url, options: .atomic)
-                appState.showToast(String(localized: "Exported Marginalia Markdown"), detail: url.lastPathComponent)
+                appState.showToast(String(localized: "Exported Marginalia Markdown"), detail: url.lastPathComponent, file: url)
             } catch {
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
@@ -363,7 +363,7 @@ public struct AnnotatedFolioView: View {
             do {
                 let data = try await appState.exportTrackMarginaliaJSON(for: track, items: snapshotItems)
                 try data.write(to: url, options: .atomic)
-                appState.showToast(String(localized: "Exported Marginalia JSON"), detail: url.lastPathComponent)
+                appState.showToast(String(localized: "Exported Marginalia JSON"), detail: url.lastPathComponent, file: url)
             } catch {
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }

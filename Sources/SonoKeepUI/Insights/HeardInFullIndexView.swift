@@ -267,7 +267,7 @@ public struct HeardInFullIndexView: View {
                 return
             }
             try pngData.write(to: url, options: .atomic)
-            appState.showToast(String(localized: "Heard in Full Index Exported"), detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Heard in Full Index Exported"), detail: url.lastPathComponent, file: url)
         } catch {
             exportError = error.plainText
         }

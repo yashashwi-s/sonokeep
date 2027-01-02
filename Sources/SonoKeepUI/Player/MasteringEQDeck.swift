@@ -228,7 +228,7 @@ struct MasteringEQDeck: View {
             guard let bounds = proxy.bounds(of: .scrollView(axis: .vertical)) else { return true }
             return bounds.intersects(CGRect(origin: .zero, size: proxy.size))
         } action: { inViewport = $0 }
-        .focusable().focused($focused)
+        .quietFocusable().focused($focused)
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { key in
             guard !protected, index != nil else { return .ignored }
             let direction = key.key == .leftArrow || key.key == .downArrow ? -1.0 : 1.0

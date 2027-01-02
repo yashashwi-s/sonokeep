@@ -106354,53 +106354,6 @@
         }
       }
     },
-    "Dismiss message": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meldung schließen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dismiss message"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrar mensaje"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fermer le message"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "メッセージを閉じる"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메시지 닫기"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭消息"
-          }
-        }
-      }
-    },
     "Dismiss notice": {
       "extractionState": "manual",
       "localizations": {
@@ -163280,53 +163233,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "布局已复制"
-          }
-        }
-      }
-    },
-    "Layout Renamed": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Layout umbenannt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Layout Renamed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diseño renombrado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disposition renommée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "レイアウト名を変更しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "레이아웃 이름 변경됨"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "布局已重命名"
           }
         }
       }
@@ -225911,53 +225817,6 @@
         }
       }
     },
-    "Playlist Renamed": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Playlist umbenannt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Playlist Renamed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lista renombrada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liste de lecture renommée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレイリスト名を変更しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "플레이리스트 이름 변경됨"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "播放列表已重命名"
-          }
-        }
-      }
-    },
     "Playlist Sorted": {
       "extractionState": "manual",
       "localizations": {
@@ -252967,53 +252826,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从头播放或上一首"
-          }
-        }
-      }
-    },
-    "Restarted Track": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Titel neu gestartet"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restarted Track"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pista reiniciada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Morceau relancé"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "曲を最初から再生しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "트랙을 처음부터 다시 재생"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已从头播放曲目"
           }
         }
       }
@@ -281542,53 +281354,6 @@
         }
       }
     },
-    "Smart Playlist Renamed": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Intelligente Playlist umbenannt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smart Playlist Renamed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lista inteligente renombrada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liste intelligente renommée"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スマートプレイリスト名を変更しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스마트 플레이리스트 이름 변경됨"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "智能播放列表已重命名"
-          }
-        }
-      }
-    },
     "Smart Playlist Saved": {
       "extractionState": "manual",
       "localizations": {
@@ -305007,53 +304772,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "测量结果不确定（%lld%%），因此显示文件中存储的调性。"
-          }
-        }
-      }
-    },
-    "The music is playing, but macOS keeps this output silent.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Musik läuft, aber macOS lässt diese Ausgabe stumm."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The music is playing, but macOS keeps this output silent."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La música suena, pero macOS mantiene esta salida en silencio."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La musique est en lecture, mais macOS maintient cette sortie muette."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音楽は再生中ですが、macOSの設定によりこの出力から音が出ません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음악은 재생 중이지만 macOS에서 이 출력의 소리가 꺼져 있습니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音乐正在播放，但 macOS 让此输出保持静音。"
           }
         }
       }
@@ -351506,6 +351224,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac 无法调节此输出的音量，因此滑块只改变 SonoKeep 的音量。"
+          }
+        }
+      }
+    },
+    "Shown while SonoKeep is open. After you quit, the Dock shows the standard icon.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichtbar, solange SonoKeep geöffnet ist. Nach dem Beenden zeigt das Dock das Standardsymbol."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se muestra mientras SonoKeep está abierto. Al salir, el Dock muestra el icono estándar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affichée tant que SonoKeep est ouvert. Une fois l’app quittée, le Dock affiche l’icône standard."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepを開いている間だけ表示されます。終了すると、Dockには標準のアイコンが表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep이 열려 있는 동안 표시됩니다. 종료하면 Dock에 기본 아이콘이 표시됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在 SonoKeep 打开时显示。退出后，程序坞会显示标准图标。"
           }
         }
       }

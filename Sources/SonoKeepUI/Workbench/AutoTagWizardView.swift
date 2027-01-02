@@ -186,7 +186,7 @@ public struct AutoTagWizardView: View {
             Text("Auto-Tag")
                 .font(.subheadline.weight(.semibold))
             if songCount > 1 {
-                Picker("Scope", selection: Binding(get: { mode(songCount: songCount) }, set: { chosenMode = $0 })) {
+                RowPicker("Scope", selection: Binding(get: { mode(songCount: songCount) }, set: { chosenMode = $0 })) {
                     Text("Albums").tag(Mode.albums)
                     Text("Songs").tag(Mode.songs)
                 }
@@ -222,7 +222,7 @@ public struct AutoTagWizardView: View {
             Text("Track:")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Picker("Track", selection: Binding(
+            RowPicker("Track", selection: Binding(
                 get: { active.id },
                 set: { activeTrackID = $0 }
             )) {

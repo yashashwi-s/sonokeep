@@ -2241,7 +2241,7 @@ private struct InspectorArtworkTab: View {
                         )
                 )
                 .contentShape(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
-                .focusable()
+                .quietFocusable()
                 .focused($isArtworkCanvasFocused)
                 .onTapGesture {
                     isArtworkCanvasFocused = true
@@ -2789,7 +2789,7 @@ private struct InspectorArtworkTab: View {
                 policy: appState.preferences.tagWritePolicy
             )
             statusText = String(localized: "Extracted \(extracted.lastPathComponent).")
-            appState.showToast(String(localized: "Artwork Extracted"), detail: extracted.lastPathComponent)
+            appState.showToast(String(localized: "Artwork Extracted"), detail: extracted.lastPathComponent, file: extracted)
         } catch {
             statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not extract artwork to folder."))
         }
@@ -3534,7 +3534,7 @@ internal struct InspectorLyricsTab: View {
                 if session.trackID == target.id {
                     statusText = String(localized: "Saved \(writtenURL.lastPathComponent).")
                 }
-                appState.showToast(String(localized: "Lyrics Sidecar Saved"), detail: writtenURL.lastPathComponent)
+                appState.showToast(String(localized: "Lyrics Sidecar Saved"), detail: writtenURL.lastPathComponent, file: writtenURL)
                 if session.trackID != target.id || session.lyrics == lyrics {
                     if session.trackID == target.id { session.markSaved() }
                     clearDraft(for: target.id)

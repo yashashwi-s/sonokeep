@@ -73,7 +73,12 @@ final class PanelSlideTests: XCTestCase {
                 let steps = Set(slide.widths.map { Int($0) })
                 print("SLIDE right panel, \(destination), \(opens ? "opens" : "closes"): \(steps.count) steps, longest stand-still \(Int(slide.longestGap * 1000)) ms, busy \(Int(slide.busy * 1000)) ms, page \(Set(pages).sorted()), \(steps.sorted())")
                 XCTAssertEqual(page(), opens ? wide - 301 : wide, accuracy: 1, "\(destination)")
-                XCTAssertGreaterThan(steps.count, 4, "\(destination): it jumps")
+                // GitHub's machines have less motion switched on. The panel must not slide then.
+                if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    XCTAssertLessThanOrEqual(steps.count, 2, "\(destination): it moves although less motion is wanted")
+                } else {
+                    XCTAssertGreaterThan(steps.count, 4, "\(destination): it jumps")
+                }
                 XCTAssertLessThanOrEqual(Set(pages).count, 2, "\(destination): the page is laid out more than once")
             }
         }

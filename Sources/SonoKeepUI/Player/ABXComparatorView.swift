@@ -618,7 +618,7 @@ public struct ABXComparatorView: View {
                 guard let report else { return }
                 do {
                     try Data(report.utf8).write(to: url, options: .atomic)
-                    appState.showToast(String(localized: "ABX Report Exported"), detail: url.lastPathComponent)
+                    appState.showToast(String(localized: "ABX Report Exported"), detail: url.lastPathComponent, file: url)
                 } catch {
                     appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
                 }

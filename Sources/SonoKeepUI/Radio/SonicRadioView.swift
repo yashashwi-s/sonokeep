@@ -801,7 +801,7 @@ public struct SonicRadioView: View {
         .padding(.vertical, SKTokens.space8)
         .background(isSelected ? palette.accentSoftFill : Color.clear)
         .contentShape(Rectangle())
-        .focusable()
+        .quietFocusable()
         .onKeyPressIfAvailable(.return) {
             selectedQueueTrackID = item.track.id
             playStation(startingAt: index)

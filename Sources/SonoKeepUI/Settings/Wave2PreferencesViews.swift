@@ -26,7 +26,7 @@ public struct PlaybackSettingsView: View {
             SettingsSectionCard(title: String(localized: "Track Actions")) {
                 VStack(alignment: .leading, spacing: 8) {
                     SettingsRow(label: String(localized: "Double-click track")) {
-                        Picker("Double-click track", selection: Binding(
+                        RowPicker("Double-click track", selection: Binding(
                             get: { appState.preferences.playbackGestures.doubleClickAction },
                             set: { next in
                                 appState.updatePlaybackGestures { $0.doubleClickAction = next }

@@ -222,7 +222,7 @@ struct SoundMapView: View {
                        let id = model.nearest(scale.field(p), tolerance: Float(10/scale.side)) { workspace.select(id) }
                 }
                 .simultaneousGesture(drag(scale))
-                .focusable().onKeyPress(.space, phases: [.down, .up]) { key in
+                .quietFocusable().onKeyPress(.space, phases: [.down, .up]) { key in
                     spaceDown = key.phase == .down
                     return .handled
                 }

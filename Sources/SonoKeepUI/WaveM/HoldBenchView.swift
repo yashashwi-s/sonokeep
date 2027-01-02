@@ -245,7 +245,7 @@ struct HoldBenchView: View {
                     .accessibilityLabel(musicText("bench.depth", "Captured window"))
             }
         }
-        .focusable()
+        .quietFocusable()
         .onKeyPress(.space) { toggleHold(); return .handled }
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { key in
             let delta = key.key == .leftArrow ? -1 : 1

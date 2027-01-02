@@ -957,7 +957,7 @@ public struct CueAndConverterView: View {
             cueSheetPath = url.path
             lastSavedCueSnapshot = serialized
             statusBanner = String(localized: "Saved \(url.lastPathComponent).")
-            appState.showToast(String(localized: "CUE Sheet Saved"), detail: url.lastPathComponent)
+            appState.showToast(String(localized: "CUE Sheet Saved"), detail: url.lastPathComponent, file: url)
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save CUE sheet."))
         }

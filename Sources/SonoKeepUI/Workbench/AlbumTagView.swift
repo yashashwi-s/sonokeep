@@ -202,7 +202,7 @@ struct AlbumTagView: View {
         WorkbenchCard(title: name(of: album), subtitle: album.group.artist) {
             VStack(alignment: .leading, spacing: 8) {
                 if !album.choices.isEmpty {
-                    Picker("Release", selection: Binding(
+                    RowPicker("Release", selection: Binding(
                         get: { album.chosenID ?? "" },
                         set: { id in Task { await session.choose(id, for: album.id) } }
                     )) {

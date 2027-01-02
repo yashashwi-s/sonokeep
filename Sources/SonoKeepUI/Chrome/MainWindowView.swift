@@ -361,7 +361,7 @@ public struct MainWindowView: View {
             messages(palette)
             .padding(.bottom, bottomDockHeight + 12)
             .modifier(AboveRunningWork(work: appState.musicRoot.runningWork))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: appState.toast)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.lastBookmarkConfirmation?.id)
         }
     }
@@ -374,56 +374,9 @@ public struct MainWindowView: View {
                     .environmentObject(appState)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            // Quiet native status toast anchored above the transport bar (P1-8: Inbox hosts its own toast above its rule bar)
+            // Above the player. The Inbox shows its own, above its rule bar.
             if let toast = appState.toast, appState.destination != .inbox || appState.theaterPresented {
-                HStack(spacing: 8) {
-                    Image(systemName: toast.isError ? "exclamationmark.triangle" : "checkmark")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(toast.isError ? palette.criticalTextColor : palette.secondaryInk)
-                        .accessibilityHidden(true)
-                    Text(toast.title)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(palette.ink)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if let detail = toast.detail, !detail.isEmpty {
-                        // Many of these say what to do next, and in French or German they take two lines.
-                        Text("· \(detail)")
-                            .font(.caption)
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(3)
-                            .truncationMode(.middle)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let actionTitle = toast.actionTitle {
-                        Button(actionTitle) {
-                            appState.triggerToastAction()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: 480)
-                .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
-                        .stroke(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: colorSchemeContrast == .increased))
-                )
-                .shadow(color: Color.black.opacity(0.14), radius: 6, y: 2)
-                .allowsHitTesting(toast.actionTitle != nil)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(
-                    toast.detail.flatMap { $0.isEmpty ? nil : "\(toast.title). \($0)" } ?? toast.title
-                )
-                .accessibilityAction(named: Text(toast.actionTitle ?? String(localized: "Dismiss"))) {
-                    if toast.actionTitle != nil {
-                        appState.triggerToastAction()
-                    } else {
-                        appState.toast = nil
-                    }
-                }
+                MessageBar(toast: toast).environmentObject(appState)
             }
         }
     }
@@ -439,12 +392,13 @@ public struct MainWindowView: View {
                 TheaterModeView().overlay(alignment: .bottom) {
                     messages(palette)
                         .padding(.bottom, appState.studioDraft == nil ? 94 : 136)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: appState.toast)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.lastBookmarkConfirmation?.id)
                 }
             }
         }
         .environment(\.skPalette, palette)
+        .disclosureGroupStyle(WholeRowDisclosureStyle())
         .environment(\.skArtworkContext, SonoKeepArtworkContext(cache: appState.artworkCache, database: appState.database))
         .environment(\.skArtworkRevision, appState.artworkCacheRevision)
         .environment(\.musicEntry) { surface in
@@ -2090,7 +2044,7 @@ private struct AddSourceSheet: View {
             }
             TextField("Source Display Name", text: $name)
                 .textFieldStyle(.roundedBorder)
-            Picker("Organization Mode", selection: $mode) {
+            RowPicker("Organization Mode", selection: $mode) {
                 Text("Non-Destructive (keep files where they are)").tag(SourceManagementMode.nonDestructive)
                 Text("Managed (organize by pattern)").tag(SourceManagementMode.managed)
             }

@@ -687,7 +687,7 @@ public struct DuplicateQualityMatrixView: View {
             }
         }
         .background(palette.background)
-        .focusable()
+        .quietFocusable()
         .onKeyPress(.upArrow) {
             moveClusterFocus(delta: -1)
             return .handled

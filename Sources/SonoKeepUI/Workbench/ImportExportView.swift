@@ -1320,7 +1320,7 @@ public struct ImportExportView: View {
                 useRelativePaths: exportRelativePaths
             )
             statusBanner = String(localized: "Exported \"\(name)\" (\(countText(tracks.count, "track"))) to \(dest.lastPathComponent).")
-            appState.showToast(String(localized: "Playlist Exported"), detail: dest.lastPathComponent)
+            appState.showToast(String(localized: "Playlist Exported"), detail: dest.lastPathComponent, file: dest)
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not export playlist."))
         }
@@ -1403,7 +1403,7 @@ public struct ImportExportView: View {
         do {
             try markdown.write(to: dest, atomically: true, encoding: .utf8)
             statusBanner = String(localized: "Saved missing albums checklist (\(countText(report.missingAlbums.count, "album"))) to \(dest.lastPathComponent).")
-            appState.showToast(String(localized: "Checklist Saved"), detail: dest.lastPathComponent)
+            appState.showToast(String(localized: "Checklist Saved"), detail: dest.lastPathComponent, file: dest)
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save missing albums checklist."))
         }
@@ -1471,7 +1471,7 @@ public struct ImportExportView: View {
                 : " (" + String(localized: "skipped: \(countText(skippedCount, "missing file"))") + ")"
             let summary = String(localized: "Exported \(countText(result.copiedTrackCount, "track")) (\(WorkbenchFormatters.byteCount(result.totalBytes))) to \(result.exportedFolderURL.lastPathComponent)\(skippedSuffix).")
             statusBanner = summary
-            appState.showToast(String(localized: "Digital Mixtape Exported"), detail: result.exportedFolderURL.lastPathComponent)
+            appState.showToast(String(localized: "Digital Mixtape Exported"), detail: result.exportedFolderURL.lastPathComponent, file: result.exportedFolderURL)
         } catch {
             if error is CancellationError {
                 statusBanner = String(localized: "Mixtape export cancelled.")
@@ -1515,7 +1515,7 @@ public struct ImportExportView: View {
         do {
             try await appState.database.createBackup(to: dest)
             statusBanner = String(localized: "Saved backup to \(dest.lastPathComponent).")
-            appState.showToast(String(localized: "Backup Saved"), detail: dest.lastPathComponent)
+            appState.showToast(String(localized: "Backup Saved"), detail: dest.lastPathComponent, file: dest)
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not create library backup."))
         }
@@ -1553,7 +1553,7 @@ public struct ImportExportView: View {
             let tracksToExport = exportEntireLibrary ? try await appState.wholeLibraryTracks() : appState.displayedTracks
             try await appState.database.exportTracksToCSV(url: dest, tracks: tracksToExport, includeUTF8BOM: true)
             statusBanner = String(localized: "Exported \(countText(tracksToExport.count, "track")) to \(dest.lastPathComponent).")
-            appState.showToast(String(localized: "CSV Export Complete"), detail: dest.lastPathComponent)
+            appState.showToast(String(localized: "CSV Export Complete"), detail: dest.lastPathComponent, file: dest)
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not export CSV."))
         }
@@ -1574,7 +1574,7 @@ public struct ImportExportView: View {
             let tracksToExport = exportEntireLibrary ? try await appState.wholeLibraryTracks() : appState.displayedTracks
             try await appState.database.exportTracksToJSON(url: dest, tracks: tracksToExport)
             statusBanner = String(localized: "Exported \(countText(tracksToExport.count, "track")) to \(dest.lastPathComponent).")
-            appState.showToast(String(localized: "JSON Export Complete"), detail: dest.lastPathComponent)
+            appState.showToast(String(localized: "JSON Export Complete"), detail: dest.lastPathComponent, file: dest)
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not export JSON."))
         }

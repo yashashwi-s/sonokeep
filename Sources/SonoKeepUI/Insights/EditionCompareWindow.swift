@@ -140,7 +140,7 @@ public struct EditionCompareView: View {
             if !Task.isCancelled { candidates = found }
         }
         .task(id: appState.allTracks.isEmpty) { await appState.ensureAllTracksHydratedIfNeeded() }
-        .focusable()
+        .quietFocusable()
         .onKeyPress(characters: CharacterSet(charactersIn: "aA")) { _ in
             guard canAuditionPair else { return .handled }
             Task { await appState.auditionEditionCompare(.a) }

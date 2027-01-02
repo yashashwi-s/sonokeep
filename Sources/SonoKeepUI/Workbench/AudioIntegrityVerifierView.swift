@@ -174,7 +174,7 @@ public struct AudioIntegrityVerifierView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try Data(report.exportCSV().utf8).write(to: url, options: .atomic)
-            appState.showToast(String(localized: "Exported Integrity Audit"), detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Exported Integrity Audit"), detail: url.lastPathComponent, file: url)
         } catch {
             appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
         }

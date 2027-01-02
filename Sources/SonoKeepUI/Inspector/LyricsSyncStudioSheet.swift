@@ -405,7 +405,7 @@ public struct LyricsSyncStudioSheet: View {
                 resetOffsetForNewTimes(savedLines)
                 onSavedLRC?(rendered)
                 statusMessage = String(localized: "Saved \(dest.lastPathComponent)")
-                appState.showToast(String(localized: "Saved Synced Lyrics"), detail: dest.lastPathComponent)
+                appState.showToast(String(localized: "Saved Synced Lyrics"), detail: dest.lastPathComponent, file: dest)
             } catch {
                 statusMessage = String(localized: "Save failed: \(error.plainText)")
             }

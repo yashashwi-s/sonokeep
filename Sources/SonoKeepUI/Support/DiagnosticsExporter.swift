@@ -324,7 +324,7 @@ public enum DiagnosticsExporter {
         let report = buildReport(from: appState, now: now)
         do {
             try report.write(to: destinationURL, atomically: true, encoding: .utf8)
-            appState.showToast(String(localized: "Diagnostics Exported"), detail: destinationURL.lastPathComponent)
+            appState.showToast(String(localized: "Diagnostics Exported"), detail: destinationURL.lastPathComponent, file: destinationURL)
             return true
         } catch {
             appState.showToast(String(localized: "Diagnostics Export Failed"), detail: error.plainText, isError: true)

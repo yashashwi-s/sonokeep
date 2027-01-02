@@ -983,7 +983,6 @@ extension AppState {
         if recordUndo {
             registerLayoutNameUndo(id: id, back: previousName, forward: trimmed)
         }
-        showToast(String(localized: "Layout Renamed"), detail: trimmed)
     }
 
     /// The way back is noted at once, so that it becomes Redo and not one more step of Undo.

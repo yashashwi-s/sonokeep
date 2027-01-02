@@ -2,7 +2,7 @@ import SwiftUI
 import SonoKeepCore
 
 func studioPicker<T: Hashable & CaseIterable>(_ label: String, _ value: Binding<T>, _ name: KeyPath<T, String>) -> some View {
-    Picker(LocalizedStringKey(label), selection: value) {
+    RowPicker(LocalizedStringKey(label), selection: value) {
         ForEach(Array(T.allCases), id: \.self) { Text($0[keyPath: name]).tag($0) }
     }
 }
@@ -14,7 +14,7 @@ func studioPicker<T: Hashable & CaseIterable>(
     showPassBadge: Bool = true,
     isStudioPass: @escaping (T) -> Bool
 ) -> some View {
-    Picker(LocalizedStringKey(label), selection: value) {
+    RowPicker(LocalizedStringKey(label), selection: value) {
         ForEach(Array(T.allCases), id: \.self) { item in
             Text(NSLocalizedString(item[keyPath: name], comment: "") + (showPassBadge && isStudioPass(item) ? " · Studio Pass" : "")).tag(item)
         }
@@ -27,7 +27,7 @@ struct ListeningRoomPicker<Style: StudioListeningRoomStyle>: View {
     let key: WritableKeyPath<StudioAppearancePreferences, Style>
 
     var body: some View {
-        Picker(title, selection: state.listeningRoomBinding(key)) {
+        RowPicker(title, selection: state.listeningRoomBinding(key)) {
             ForEach(Array(Style.allCases), id: \.self) { item in
                 let name = NSLocalizedString(item.displayName, comment: "")
                 let preview = item.isStudioPass && !state.hasStudioPassEntitlement
@@ -255,6 +255,8 @@ struct StudioLook: View {
                 }
             }
         }.controlSize(.small)
+        .font(.callout)
+        .environment(\.rowsFillTheWidth, true)
         .onAppear {
             if state.studioAppearance.customFonts.isCustom { craft = true }
             if !state.studioAppearance.themeOverrides.isEmpty { inheritance = true }
@@ -491,6 +493,11 @@ struct StudioLook: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
+            // A Dock plug-in could keep it after quitting, but apps from the App Store may not have one.
+            Text("Shown while SonoKeep is open. After you quit, the Dock shows the standard icon.")
+                .font(.caption)
+                .foregroundStyle(p.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

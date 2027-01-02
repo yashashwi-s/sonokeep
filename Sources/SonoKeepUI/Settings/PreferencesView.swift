@@ -54,30 +54,15 @@ public struct PreferencesView: View {
             ScrollViewReader { proxy in
                 detailPane
                     .environment(\.settingsHighlightedSection, highlightedSection)
+                    .disclosureGroupStyle(WholeRowDisclosureStyle())
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(palette.background)
                     .overlay(alignment: .bottom) {
-                        if let toast = appState.toast, toast.actionTitle == nil {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Image(systemName: toast.isError ? "exclamationmark.triangle" : "checkmark.circle")
-                                    .foregroundStyle(toast.isError ? palette.criticalTextColor : palette.accent)
-                                    .accessibilityHidden(true)
-                                Text([toast.title, toast.detail].compactMap { $0 }.joined(separator: " · "))
-                                    .font(SKTokens.bodyFont(textSize))
-                                    .foregroundStyle(palette.ink)
-                                    .textSelection(.enabled)
-                                Spacer()
-                                Button { appState.toast = nil } label: { Image(systemName: "xmark") }
-                                    .buttonStyle(.borderless)
-                                    .accessibilityLabel("Dismiss message")
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .background(palette.surface)
-                            .overlay(alignment: .top) { Divider() }
-                            .shadow(color: Color.black.opacity(0.08), radius: 6, y: -2)
+                        if let toast = appState.toast {
+                            MessageBar(toast: toast).padding(.horizontal, 16).padding(.bottom, 14)
                         }
                     }
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: appState.toast)
                     .task(id: jump?.id) {
                         guard let title = jump?.section else { return }
                         await Task.yield()
@@ -424,7 +409,7 @@ private struct GeneralSettingsPane: View {
                     label: String(localized: "Remember position for tracks longer than"),
                     subtitle: String(localized: "Saves resume timestamps automatically for long mixes, sets, and classical works.")
                 ) {
-                    Picker("Remember position", selection: Binding(
+                    RowPicker("Remember position", selection: Binding(
                         get: { appState.preferences.resumeThresholdMinutes },
                         set: { minutes in
                             appState.preferences.resumeThresholdMinutes = minutes
@@ -450,7 +435,7 @@ private struct GeneralSettingsPane: View {
                     : String(localized: "SonoKeep saves a snapshot before writing tags. Managed folders can also move files during scans.")
             ) {
                 SettingsRow(label: String(localized: "Tag Write Policy")) {
-                    Picker("Tag Write Policy", selection: Binding(
+                    RowPicker("Tag Write Policy", selection: Binding(
                         get: { appState.preferences.tagWritePolicy },
                         set: { policy in
                             appState.preferences.tagWritePolicy = policy
@@ -468,7 +453,7 @@ private struct GeneralSettingsPane: View {
                 SettingsCardDivider()
 
                 SettingsRow(label: String(localized: "ID3 Write Version")) {
-                    Picker("ID3 Write Version", selection: Binding(
+                    RowPicker("ID3 Write Version", selection: Binding(
                         get: { appState.preferences.id3WriteVersion },
                         set: { version in
                             appState.preferences.id3WriteVersion = version
@@ -519,7 +504,7 @@ private struct GeneralSettingsPane: View {
                     label: String(localized: "Workspace Complexity"),
                     subtitle: appState.preferences.workspaceComplexityMode.subtitle
                 ) {
-                    Picker("Workspace Complexity", selection: Binding(
+                    RowPicker("Workspace Complexity", selection: Binding(
                         get: { appState.preferences.workspaceComplexityMode },
                         set: { mode in
                             appState.applyWorkspaceComplexityMode(mode)
@@ -895,7 +880,7 @@ private struct WorkspaceSettingsPane: View {
             ) {
                 SettingsRow(label: String(localized: "Default Panel")) {
                     // Artwork or meters alone are none of these four, so none of them is marked then.
-                    Picker("Default Panel", selection: Binding<RightPanelMode?>(
+                    RowPicker("Default Panel", selection: Binding<RightPanelMode?>(
                         get: {
                             let shown = appState.studioWorkspace
                             return shown.panelMode == .none && !shown.rightPanelSlots.isEmpty ? nil : shown.panelMode
@@ -1289,7 +1274,7 @@ private struct SourcesSettingsPane: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                Picker("Music folder", selection: $selectedSourceID) {
+                RowPicker("Music folder", selection: $selectedSourceID) {
                     ForEach(appState.sources) { source in
                         Text(verbatim: source.isOnline ? source.name : "\(source.name) (\(String(localized: "Offline")))")
                             .tag(Optional(source.id))
@@ -1483,7 +1468,7 @@ private struct SourcesSettingsPane: View {
                                        ? String(localized: "Moving files is paused while Library Only is enabled.")
                                        : String(localized: "Scanning can move files into folders that match your pattern."))
                                     : String(localized: "Keep your music files in their current folders.")) {
-                        Picker("Organization Mode", selection: Binding(
+                        RowPicker("Organization Mode", selection: Binding(
                             get: { draftSource?.managementMode ?? .nonDestructive },
                             set: { nextMode in
                                 if nextMode == .managed && draftSource?.managementMode != .managed {
@@ -1952,7 +1937,7 @@ private struct AudioSettingsPane: View {
 
             SettingsSectionCard(title: String(localized: "ReplayGain & DSP")) {
                 SettingsRow(label: String(localized: "ReplayGain Mode")) {
-                    Picker("Mode", selection: Binding(
+                    RowPicker("Mode", selection: Binding(
                         get: { appState.preferences.replayGain.mode },
                         set: { mode in
                             appState.preferences.replayGain.mode = mode
@@ -2814,7 +2799,7 @@ private struct LibraryAndBackupsSettingsPane: View {
 
             SettingsSectionCard(title: String(localized: "Automatic Backups")) {
                 SettingsRow(label: String(localized: "Auto-Backup Interval")) {
-                    Picker("Auto-Backup Interval", selection: Binding(
+                    RowPicker("Auto-Backup Interval", selection: Binding(
                         get: { appState.preferences.autoBackupIntervalHours },
                         set: { hours in
                             appState.preferences.autoBackupIntervalHours = hours
@@ -3081,7 +3066,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                     try await appState.database.exportTracksToCSV(url: dest)
                 }
                 exportStatus = (true, String(localized: "Exported \(dest.lastPathComponent) at \(time)."))
-                appState.showToast(String(localized: "Library Exported"), detail: dest.lastPathComponent)
+                appState.showToast(String(localized: "Library Exported"), detail: dest.lastPathComponent, file: dest)
             } catch {
                 exportStatus = (false, String(localized: "Export failed: \(error.plainText)"))
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
@@ -3108,7 +3093,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                 }
                 try data.write(to: dest, options: [.atomic])
                 exportStatus = (true, String(localized: "Exported \(dest.lastPathComponent) at \(time)."))
-                appState.showToast(String(localized: "Album Notes Exported"), detail: dest.lastPathComponent)
+                appState.showToast(String(localized: "Album Notes Exported"), detail: dest.lastPathComponent, file: dest)
             } catch {
                 exportStatus = (false, String(localized: "Export failed: \(error.plainText)"))
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)

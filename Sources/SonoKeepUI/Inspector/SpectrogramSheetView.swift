@@ -837,7 +837,7 @@ public struct SpectrogramSheetView: View {
                 RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                     .stroke(palette.hairline, lineWidth: hairline)
             )
-            .focusable()
+            .quietFocusable()
             .onKeyPressIfAvailable(.leftArrow) {
                 let target = max(0, currentPlayheadFraction * activeDurationSeconds - 5.0)
                 localPlayheadSeconds = target

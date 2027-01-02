@@ -319,7 +319,7 @@ public struct PhysicalEditionEditorSheet: View {
             Form {
                 TextField("Title", text: $title)
                 TextField("Artist", text: $artist)
-                Picker("Format", selection: $format) {
+                RowPicker("Format", selection: $format) {
                     ForEach(PhysicalMediaFormat.allCases) { fmt in
                         Text(fmt.displayName).tag(fmt)
                     }
@@ -335,13 +335,13 @@ public struct PhysicalEditionEditorSheet: View {
                         .frame(width: 84)
                 }
                 HStack {
-                    Picker("Media Grade", selection: $mediaGrade) {
+                    RowPicker("Media Grade", selection: $mediaGrade) {
                         Text("Not Graded").tag(Optional<GoldmineGrade>.none)
                         ForEach(GoldmineGrade.allCases) { g in
                             Text("\(g.code) — \(g.displayName)").tag(Optional(g))
                         }
                     }
-                    Picker("Sleeve Grade", selection: $sleeveGrade) {
+                    RowPicker("Sleeve Grade", selection: $sleeveGrade) {
                         Text("Not Graded").tag(Optional<GoldmineGrade>.none)
                         ForEach(GoldmineGrade.allCases) { g in
                             Text("\(g.code) — \(g.displayName)").tag(Optional(g))
@@ -362,7 +362,7 @@ public struct PhysicalEditionEditorSheet: View {
                 }
                 TextField("Notes", text: $notes)
                 if !defaultLinkedTrackIDs.isEmpty {
-                    Picker("Digital Link Role", selection: $linkRole) {
+                    RowPicker("Digital Link Role", selection: $linkRole) {
                         Text("Matched Release").tag(PhysicalEditionLinkRole.matchedRelease)
                         Text("Disc Rip").tag(PhysicalEditionLinkRole.discRip)
                         Text("Needle-Drop / Tape Transfer").tag(PhysicalEditionLinkRole.needleDrop)

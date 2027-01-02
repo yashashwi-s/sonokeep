@@ -221,7 +221,7 @@ public struct DiscogsImportSheet: View {
         do {
             let csv = appState.exportPhysicalShelfCSV()
             try Data(csv.utf8).write(to: url, options: .atomic)
-            appState.showToast(String(localized: "Physical Shelf Exported"), detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Physical Shelf Exported"), detail: url.lastPathComponent, file: url)
         } catch {
             errorMessage = error.plainText
         }
@@ -236,7 +236,7 @@ public struct DiscogsImportSheet: View {
         do {
             let data = try appState.exportPhysicalShelfJSON()
             try data.write(to: url, options: .atomic)
-            appState.showToast(String(localized: "Physical Shelf Exported"), detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Physical Shelf Exported"), detail: url.lastPathComponent, file: url)
         } catch {
             errorMessage = error.plainText
         }

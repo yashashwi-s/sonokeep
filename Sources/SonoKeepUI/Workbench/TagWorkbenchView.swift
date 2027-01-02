@@ -746,7 +746,7 @@ public struct TagWorkbenchView: View {
                     Text("Style:")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Picker("Case Style", selection: Binding(
+                    RowPicker("Case Style", selection: Binding(
                         get: { CaseStyle(rawValue: s.parameterA) ?? .titleCase },
                         set: { step.parameterA.wrappedValue = $0.rawValue }
                     )) {
@@ -823,7 +823,7 @@ public struct TagWorkbenchView: View {
 
             case .formatField:
                 HStack(spacing: 6) {
-                    Picker("Target", selection: Binding(
+                    RowPicker("Target", selection: Binding(
                         get: { s.fields.first ?? .title },
                         set: { step.fields.wrappedValue = [$0] }
                     )) {

@@ -14,7 +14,6 @@ public struct HalfStarRatingControl: View {
     public var starSize: CGFloat
     public var isMixed: Bool
     /// Off in the mini players: there the stars were the first thing to get the keyboard, so an arrow key changed the rating.
-    var takesKeyboardByItself = true
     public let onRate: (Int) -> Void
 
     @State private var hoverRating: Int? = nil
@@ -25,10 +24,8 @@ public struct HalfStarRatingControl: View {
         isSkippedInAutomation: Bool = false,
         starSize: CGFloat = 12,
         isMixed: Bool = false,
-        takesKeyboardByItself: Bool = true,
         onRate: @escaping (Int) -> Void
     ) {
-        self.takesKeyboardByItself = takesKeyboardByItself
         self.rating = rating
         self.isSkippedInAutomation = isSkippedInAutomation
         self.starSize = starSize
@@ -78,11 +75,10 @@ public struct HalfStarRatingControl: View {
                 )
             }
             .frame(width: (starSize + 2) * 5 + 8, height: max(16, starSize + 4))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(isFocused ? palette.accent : Color.clear, lineWidth: 1.2)
-            )
-            .focusable(true, interactions: takesKeyboardByItself ? .automatic : .activate)
+            .keyboardRing(isFocused, room: 4)
+            // Like a button: Tab reaches it where macOS lets Tab reach buttons. With the usual kind, a click also gave the
+            // stars the keyboard: a frame stayed around them, and the next arrow key changed the rating.
+            .focusable(true, interactions: .activate)
             .focused($isFocused)
             .focusEffectDisabledIfAvailable()
             .onKeyPressIfAvailable(.leftArrow) {
@@ -368,7 +364,7 @@ public struct AutoDJRulesPopoverView: View {
                 }
 
                 ruleRow(String(localized: "Minimum rating")) {
-                    Picker("Minimum rating", selection: Binding(
+                    RowPicker("Minimum rating", selection: Binding(
                         get: { rules.minRating },
                         set: { val in appState.updateAutoDJRules { $0.minRating = val } }
                     )) {
@@ -412,7 +408,7 @@ public struct AutoDJRulesPopoverView: View {
                 }
 
                 ruleRow(String(localized: "Recently played exclusion")) {
-                    Picker("Recently played exclusion", selection: Binding(
+                    RowPicker("Recently played exclusion", selection: Binding(
                         get: { rules.recentlyPlayedHours },
                         set: { val in appState.updateAutoDJRules { $0.recentlyPlayedHours = val } }
                     )) {
@@ -429,7 +425,7 @@ public struct AutoDJRulesPopoverView: View {
                 }
 
                 ruleRow(String(localized: "Source")) {
-                    Picker("Auto-DJ Source", selection: Binding<UUID?>(
+                    RowPicker("Auto-DJ Source", selection: Binding<UUID?>(
                         get: { rules.activeMixID },
                         set: { nextID in
                             appState.updateAutoDJRules { $0.activeMixID = nextID }
@@ -642,7 +638,7 @@ public struct WeightedPlaylistMixerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
-                    Picker("Saved Mix", selection: Binding(
+                    RowPicker("Saved Mix", selection: Binding(
                         get: { draft.id },
                         set: { nextID in
                             if let match = selectablePresets.first(where: { $0.id == nextID }) {

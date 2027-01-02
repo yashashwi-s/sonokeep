@@ -158,7 +158,7 @@ public extension AppState {
         do {
             let data = try exportPortableSetupData()
             try data.write(to: url, options: .atomic)
-            showToast(String(localized: "Setup Exported"), detail: url.lastPathComponent)
+            showToast(String(localized: "Setup Exported"), detail: url.lastPathComponent, file: url)
         } catch {
             showToast(String(localized: "Setup Export Failed"), detail: error.plainText, isError: true)
         }
@@ -196,7 +196,7 @@ public extension AppState {
         do {
             let data = try exportShareableSkinData(name: url.deletingPathExtension().lastPathComponent)
             try data.write(to: url, options: .atomic)
-            showToast(String(localized: "Skin Exported"), detail: url.lastPathComponent)
+            showToast(String(localized: "Skin Exported"), detail: url.lastPathComponent, file: url)
         } catch {
             showToast(String(localized: "Skin Export Failed"), detail: error.plainText, isError: true)
         }

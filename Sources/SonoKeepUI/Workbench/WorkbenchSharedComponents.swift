@@ -333,7 +333,7 @@ struct TagWritePolicyBadge: View {
                     .foregroundStyle(palette.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Picker("Policy", selection: Binding(
+                RowPicker("Policy", selection: Binding(
                     get: { appState.preferences.tagWritePolicy },
                     set: { newVal in
                         if appState.preferences.tagWritePolicy == .neverModifyFiles && newVal == .canWriteTags {

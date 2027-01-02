@@ -77,6 +77,7 @@ struct CustomisationStudioView: View {
                 Button("Import…") { importFile() }.buttonStyle(.bordered)
             }.padding(12)
         }.background(p.surface).foregroundStyle(p.ink)
+        .environment(\.rowsFillTheWidth, true)
         .alert("Studio file", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
         } message: { Text(error ?? "") }
@@ -199,11 +200,11 @@ struct StudioModes: View {
                 selection: state.listeningBinding(\.theaterPresentation, theater: true)
             )
             .accessibilityLabel("Theater presentation")
-            Picker("Stage", selection: state.listeningBinding(\.theaterStage, theater: true)) {
+            RowPicker("Stage", selection: state.listeningBinding(\.theaterStage, theater: true)) {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
             }
             if state.studioListening.theaterStage == .albumStage {
-                Picker("Backdrop", selection: state.listeningBinding(\.theaterBackdrop, theater: true)) {
+                RowPicker("Backdrop", selection: state.listeningBinding(\.theaterBackdrop, theater: true)) {
                     ForEach(StudioTheaterBackdrop.allCases) { Text($0.displayName).tag($0) }
                 }
             }
@@ -221,7 +222,7 @@ struct StudioModes: View {
             )
             .accessibilityLabel("Mini Player position")
             if state.studioListening.miniPlayerDock == .floating {
-                Picker(String(localized: "miniPlayer.style", defaultValue: "Style"), selection: state.listeningBinding(\.miniPlayerStyle)) {
+                RowPicker(String(localized: "miniPlayer.style", defaultValue: "Style"), selection: state.listeningBinding(\.miniPlayerStyle)) {
                     ForEach(StudioMiniPlayerStyle.allCases) {
                         Text($0.displayName + (!unlocked && $0.isStudioPass ? " · Studio Pass" : "")).tag($0)
                     }

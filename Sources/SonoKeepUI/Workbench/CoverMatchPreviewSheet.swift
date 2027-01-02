@@ -85,7 +85,7 @@ public struct CoverMatchPreviewSheet: View {
                     Text("Target:")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Picker("Target Album", selection: Binding(
+                    RowPicker("Target Album", selection: Binding(
                         get: { model.activeRequestIndex },
                         set: { newIdx in
                             model.selectRequest(at: newIdx)

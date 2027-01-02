@@ -285,7 +285,7 @@ struct RehearsalView: View {
                 deck.adjust(t, end: deck.targetB, duration: duration)
             }.onEnded { _ in draggingEnd = nil; changed(track) })
         }.frame(minHeight: 110)
-        .focusable()
+        .quietFocusable()
         .onKeyPress(keys: [.leftArrow,.rightArrow]) { key in
             let offset = (key.modifiers.contains(.shift) ? 0.25 : 0.01) * (key.key == .leftArrow ? -1.0 : 1.0)
             deck.adjust((deck.targetB ? deck.b : deck.a)+offset, end: deck.targetB, duration: duration)

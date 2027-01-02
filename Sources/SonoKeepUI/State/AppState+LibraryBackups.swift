@@ -86,7 +86,7 @@ extension AppState {
                 }
             }.value
             hasSaidFailedBackup = false
-            if !silent { showToast(String(localized: "Backup Created"), detail: destination.lastPathComponent) }
+            if !silent { showToast(String(localized: "Backup Created"), detail: destination.lastPathComponent, file: destination) }
             return true
         } catch {
             if error is LibraryFileDamagedError, activeLibraryGeneration == generation {

@@ -497,14 +497,20 @@ public struct ToastNotification: Identifiable, Equatable, Sendable {
     public var detail: String?
     public var isError: Bool
     public var actionTitle: String?
+    public var symbol: String?
+
+    /// The message bar puts a button to the settings beside it.
+    static let turnOnTagWriting = String(localized: "Turn on Safe Tag Writing in Settings ▸ General.")
 
     public init(
         id: UUID = UUID(),
         title: String,
         detail: String? = nil,
         isError: Bool = false,
-        actionTitle: String? = nil
+        actionTitle: String? = nil,
+        symbol: String? = nil
     ) {
+        self.symbol = symbol
         self.id = id
         self.title = title
         self.detail = detail

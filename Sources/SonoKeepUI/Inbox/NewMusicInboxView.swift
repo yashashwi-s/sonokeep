@@ -1146,7 +1146,7 @@ public struct NewMusicInboxView: View {
                         .padding(.horizontal, SKTokens.space16)
                 } else if let toast = appState.toast {
                     // The window leaves its messages to this page, also those of menu commands and what went wrong elsewhere.
-                    appToastOverlay(toast)
+                    MessageBar(toast: toast)
                         .padding(.bottom, SKTokens.space12)
                         .padding(.horizontal, SKTokens.space16)
                 }
@@ -1168,7 +1168,7 @@ public struct NewMusicInboxView: View {
                 dismissSelection: { dismissFocusedAlbum() }
             )
         )
-        .focusable()
+        .quietFocusable()
         .onKeyPress(.upArrow) {
             moveFocus(delta: -1)
             return .handled
@@ -1927,23 +1927,6 @@ public struct NewMusicInboxView: View {
             if canUndo {
                 Task { await undoLastFiling() }
             }
-        }
-    }
-
-    private func appToastOverlay(_ toast: ToastNotification) -> some View {
-        toastFrame {
-            Text([toast.title, toast.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(SKTokens.captionFont(textSize))
-                .foregroundStyle(toast.isError ? palette.criticalTextColor : palette.ink)
-                .lineLimit(3)
-
-            if let actionTitle = toast.actionTitle {
-                Button(actionTitle) { appState.triggerToastAction() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
-
-            toastCloseButton { appState.toast = nil }
         }
     }
 

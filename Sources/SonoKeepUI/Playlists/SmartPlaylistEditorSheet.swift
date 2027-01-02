@@ -700,7 +700,7 @@ private struct PredicateRowEditor: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Picker("Field", selection: Binding(
+            RowPicker("Field", selection: Binding(
                 get: { predicate.field },
                 set: { newField in
                     var updated = predicate
@@ -749,7 +749,7 @@ private struct PredicateRowEditor: View {
             .frame(width: 172)
 
             if predicate.field == .virtualTag {
-                Picker("Virtual Tag", selection: Binding(
+                RowPicker("Virtual Tag", selection: Binding(
                     get: { predicate.fieldKey ?? virtualTags.first?.key ?? "" },
                     set: { predicate.fieldKey = $0 }
                 )) {
@@ -791,7 +791,7 @@ private struct PredicateRowEditor: View {
                 }
             }
 
-            Picker("Operator", selection: Binding(
+            RowPicker("Operator", selection: Binding(
                 get: { predicate.op },
                 set: { newOp in
                     var updated = predicate
@@ -894,7 +894,7 @@ private struct PredicateRowEditor: View {
 
     private func ratingStarPicker(label: String, rawValue: Binding<String>) -> some View {
         let currentStars = min(5, max(0, Int(clamped: ((Double(rawValue.wrappedValue) ?? 0) / 20.0).rounded())))
-        return Picker(label, selection: Binding<Int>(
+        return RowPicker(label, selection: Binding<Int>(
             get: { currentStars },
             set: { stars in rawValue.wrappedValue = "\(stars * 20)" }
         )) {

@@ -367,7 +367,7 @@ struct VolumeOwnerPicker: View {
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
-        Picker("Volume slider changes", selection: Binding(
+        RowPicker("Volume slider changes", selection: Binding(
             get: { appState.wantsMacVolume },
             set: { appState.setWantsMacVolume($0) }
         )) {

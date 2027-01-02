@@ -267,7 +267,7 @@ public struct AlphabetIndexRail: View {
                 }
             }
             .frame(width: Self.width)
-            .focusable()
+            .quietFocusable()
             .focused($isFocused)
             .onKeyPress(phases: .down) { press in
                 handleKeyPress(press)

@@ -204,7 +204,7 @@ public struct Wave4DSPLabView: View {
                 .font(SKTokens.captionFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
-            Picker("Filter Type", selection: Binding(
+            RowPicker("Filter Type", selection: Binding(
                 get: { band.filterType },
                 set: { newType in
                     mutateBand(index: index, immediatePersist: true) { $0.filterType = newType }

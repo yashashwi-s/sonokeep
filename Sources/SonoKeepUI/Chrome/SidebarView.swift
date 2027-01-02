@@ -982,15 +982,13 @@ public struct SidebarView: View {
     private func commitPlaylistRename(_ playlist: ManualPlaylist, to newName: String) async {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        guard await appState.renameManualPlaylist(id: playlist.id, to: trimmed) else { return }
-        appState.showToast(String(localized: "Playlist Renamed"), detail: trimmed)
+        _ = await appState.renameManualPlaylist(id: playlist.id, to: trimmed)
     }
 
     private func commitSmartPlaylistRename(_ sp: SmartPlaylist, to newName: String) async {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        guard await appState.renameSmartPlaylist(id: sp.id, to: trimmed) else { return }
-        appState.showToast(String(localized: "Smart Playlist Renamed"), detail: trimmed)
+        _ = await appState.renameSmartPlaylist(id: sp.id, to: trimmed)
     }
 
     private func handleSidebarDeleteCommand() {
@@ -1046,7 +1044,7 @@ public struct SidebarView: View {
                     format: .m3u8,
                     useRelativePaths: true
                 )
-                appState.showToast(String(localized: "Exported M3U8"), detail: url.lastPathComponent)
+                appState.showToast(String(localized: "Exported M3U8"), detail: url.lastPathComponent, file: url)
             } catch {
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
@@ -1092,7 +1090,7 @@ public struct SidebarView: View {
                     format: .m3u8,
                     useRelativePaths: true
                 )
-                appState.showToast(String(localized: "Exported M3U8"), detail: url.lastPathComponent)
+                appState.showToast(String(localized: "Exported M3U8"), detail: url.lastPathComponent, file: url)
             } catch {
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }

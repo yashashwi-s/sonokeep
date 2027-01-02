@@ -61,7 +61,7 @@ public struct FilterBar: View {
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                                     .strokeBorder(palette.accent.opacity(0.45), lineWidth: 1)
                             )
-                            .focusable(true)
+                            .quietFocusable()
                             .onKeyPressIfAvailable(.escape) {
                                 appState.clearLatestMetadataPivotFilter() ? .handled : .ignored
                             }
