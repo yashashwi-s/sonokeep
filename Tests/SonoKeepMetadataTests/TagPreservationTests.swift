@@ -392,6 +392,7 @@ final class TagPreservationTests: XCTestCase {
             ("スキ", "椎名林檎", "無罪モラトリアム", .shiftJIS),
             ("벚꽃 엔딩", "버스커 버스커", "버스커 버스커 1집", encoding(.dosKorean)),
             ("ГРУППА КРОВИ", "КИНО", "Группа крови", .windowsCP1251),
+            ("ｱｲｳｴｵｶｷｸ", "ｻｼｽｾｿ", "ﾊﾝｶｸｶﾀｶﾅ", .shiftJIS),
             ("Hoppípolla", "Sigur Rós", "Takk…", .windowsCP1252),
             ("É o Amor", "Zezé Di Camargo & Luciano", "CORAÇÃO", .windowsCP1252),
             ("AÇÃO", "ÉTIENNE", "NÃO É", .isoLatin1),

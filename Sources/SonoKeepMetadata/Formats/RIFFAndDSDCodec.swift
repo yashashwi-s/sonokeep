@@ -365,7 +365,7 @@ public enum RIFFAndDSDCodec {
                 case "ICOP": if track.copyright == nil { track.copyright = text }
                 case "ITRK", "IPRT":
                     if track.trackNumber == nil {
-                        let (n, t) = TagParseHelpers.parsePair(text)
+                        let (n, t) = TagParseHelpers.parseTrackPair(text)
                         track.trackNumber = n
                         if let t { track.trackTotal = t }
                     }
@@ -1518,17 +1518,17 @@ public enum RIFFAndDSDCodec {
             track.releaseDate = strVal
             if let y = TagParseHelpers.parseYear(from: strVal) { track.year = y }
         case "WM/TRACKNUMBER":
-            let (n, t) = TagParseHelpers.parsePair(strVal)
+            let (n, t) = TagParseHelpers.parseTrackPair(strVal)
             if let n { track.trackNumber = n }
             if let t { track.trackTotal = t }
         case "WM/PARTOFSET":
-            let (n, t) = TagParseHelpers.parsePair(strVal)
+            let (n, t) = TagParseHelpers.parseDiscOrMovementPair(strVal)
             if let n { track.discNumber = n }
             if let t { track.discTotal = t }
         case "WM/PUBLISHER": track.recordLabel = strVal
         case "WM/ISRC": track.isrc = strVal
         case "WM/BEATS PER MINUTE", "WM/BEATSPERMINUTE":
-            if let bpm = Int(strVal) { track.bpm = bpm }
+            if let bpm = TagParseHelpers.believableBPM(strVal) { track.bpm = bpm }
         case "WM/INITIALKEY": track.musicalKey = strVal
         case "WM/CONTENTGROUPDESCRIPTION": track.grouping = strVal
         case "WM/LYRICS": track.lyricsPlain = strVal
@@ -1547,10 +1547,14 @@ public enum RIFFAndDSDCodec {
                 }
                 track.rating = mapped
             }
-        case "REPLAYGAIN_TRACK_GAIN": track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(strVal)
-        case "REPLAYGAIN_TRACK_PEAK": track.replayGainTrackPeak = Double(strVal)
-        case "REPLAYGAIN_ALBUM_GAIN": track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(strVal)
-        case "REPLAYGAIN_ALBUM_PEAK": track.replayGainAlbumPeak = Double(strVal)
+        case "REPLAYGAIN_TRACK_GAIN":
+            if let v = TagParseHelpers.parseReplayGainDb(strVal) { track.replayGainTrackDb = v }
+        case "REPLAYGAIN_TRACK_PEAK":
+            if let v = TagParseHelpers.parseReplayGainPeak(strVal) { track.replayGainTrackPeak = v }
+        case "REPLAYGAIN_ALBUM_GAIN":
+            if let v = TagParseHelpers.parseReplayGainDb(strVal) { track.replayGainAlbumDb = v }
+        case "REPLAYGAIN_ALBUM_PEAK":
+            if let v = TagParseHelpers.parseReplayGainPeak(strVal) { track.replayGainAlbumPeak = v }
         case "MUSICBRAINZ/TRACK ID": track.musicBrainzRecordingID = strVal
         case "MUSICBRAINZ/ALBUM ID": track.musicBrainzReleaseID = strVal
         case "MUSICBRAINZ/ARTIST ID": track.musicBrainzArtistID = strVal

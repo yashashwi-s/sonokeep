@@ -633,13 +633,13 @@ public enum MP4TagCodec {
                 case "SYNCEDLYRICS":
                     track.lyricsSyncedLRC = first
                 case "REPLAYGAIN_TRACK_GAIN":
-                    track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(first)
+                    if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainTrackDb = v }
                 case "REPLAYGAIN_TRACK_PEAK":
-                    track.replayGainTrackPeak = Double(first)
+                    if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainTrackPeak = v }
                 case "REPLAYGAIN_ALBUM_GAIN":
-                    track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(first)
+                    if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainAlbumDb = v }
                 case "REPLAYGAIN_ALBUM_PEAK":
-                    track.replayGainAlbumPeak = Double(first)
+                    if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainAlbumPeak = v }
                 case "MUSICBRAINZ RELEASE TRACK ID":
                     track.musicBrainzTrackID = first
                 case "MUSICBRAINZ TRACK ID":
@@ -722,7 +722,7 @@ public enum MP4TagCodec {
             case "cprt":
                 if let s = utf8Strings().first { track.copyright = s }
             case "tmpo":
-                if let bpm = firstInt(), bpm > 0 { track.bpm = bpm }
+                if let bpm = TagParseHelpers.believableBPM(firstInt()) { track.bpm = bpm }
             case "cpil":
                 if let v = firstInt() { track.isCompilation = (v != 0) }
             case "pgap":
@@ -731,26 +731,22 @@ public enum MP4TagCodec {
                 if let dAtom = dataAtoms.first {
                     let s = dAtom.payloadStart + 8
                     let len = dAtom.end - s
-                    if len >= 4 {
-                        let n = Int(readUInt16BE(data, at: s + 2))
-                        if n > 0 { track.trackNumber = n }
+                    if len >= 4, let n = TagParseHelpers.believableTrackNumber(Int(readUInt16BE(data, at: s + 2))) {
+                        track.trackNumber = n
                     }
-                    if len >= 6 {
-                        let t = Int(readUInt16BE(data, at: s + 4))
-                        if t > 0 { track.trackTotal = t }
+                    if len >= 6, let t = TagParseHelpers.believableTrackNumber(Int(readUInt16BE(data, at: s + 4))) {
+                        track.trackTotal = t
                     }
                 }
             case "disk":
                 if let dAtom = dataAtoms.first {
                     let s = dAtom.payloadStart + 8
                     let len = dAtom.end - s
-                    if len >= 4 {
-                        let n = Int(readUInt16BE(data, at: s + 2))
-                        if n > 0 { track.discNumber = n }
+                    if len >= 4, let n = TagParseHelpers.believableDiscOrMovementNumber(Int(readUInt16BE(data, at: s + 2))) {
+                        track.discNumber = n
                     }
-                    if len >= 6 {
-                        let t = Int(readUInt16BE(data, at: s + 4))
-                        if t > 0 { track.discTotal = t }
+                    if len >= 6, let t = TagParseHelpers.believableDiscOrMovementNumber(Int(readUInt16BE(data, at: s + 4))) {
+                        track.discTotal = t
                     }
                 }
             case "©lyr":
@@ -760,9 +756,9 @@ public enum MP4TagCodec {
             case "©mvn":
                 if let s = utf8Strings().first { track.movement = s }
             case "©mvi":
-                if let v = firstInt(), v > 0 { track.movementNumber = v }
+                if let v = TagParseHelpers.believableDiscOrMovementNumber(firstInt()) { track.movementNumber = v }
             case "©mvc":
-                if let v = firstInt(), v > 0 { track.movementTotal = v }
+                if let v = TagParseHelpers.believableDiscOrMovementNumber(firstInt()) { track.movementTotal = v }
             case "sonm":
                 if let s = utf8Strings().first { track.sortTitle = s }
             case "soar":

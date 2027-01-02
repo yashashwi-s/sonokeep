@@ -741,10 +741,11 @@ final class WaveNMetadataTests: XCTestCase {
         let rewritten = try MP4TagCodec.writeMP4(originalData: sliced, track: clampedTrack, artworks: [])
         let (reparsed, _) = try MP4TagCodec.readMP4(data: rewritten, url: URL(fileURLWithPath: "/tmp/sliced.m4a"))
         XCTAssertEqual(reparsed.title, "Sliced Rewrite")
-        XCTAssertEqual(reparsed.trackNumber, 65_535)
-        XCTAssertEqual(reparsed.trackTotal, 65_535)
-        XCTAssertEqual(reparsed.discNumber, 65_535)
-        XCTAssertEqual(reparsed.discTotal, 65_535)
+        // Two bytes cannot hold more. Nobody believes such a number, so it is not shown.
+        let highest = Data([0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF])
+        XCTAssertEqual(rewritten.ranges(of: highest).count, 2)
+        XCTAssertNil(reparsed.trackNumber)
+        XCTAssertNil(reparsed.discTotal)
     }
 
     func testOggOpusRejectsMultiplexedAndCorruptCRCAndPreservesNonZeroBOSSequence() throws {

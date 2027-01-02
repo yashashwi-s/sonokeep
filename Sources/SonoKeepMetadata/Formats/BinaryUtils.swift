@@ -285,6 +285,28 @@ internal enum TagParseHelpers {
         return count
     }
 
+    static func believableTrackNumber(_ n: Int?) -> Int? {
+        guard let n, (1...9_999).contains(n) else { return nil }
+        return n
+    }
+
+    static func believableDiscOrMovementNumber(_ n: Int?) -> Int? {
+        guard let n, (1...999).contains(n) else { return nil }
+        return n
+    }
+
+    /// A believable tempo in beats per minute (1...999), or nil when zero, negative, non-finite, or >= 1000.
+    /// Above 999 BPM (~16.7 Hz) pulses cross the pitch-fusion threshold and cease to be a musical beat.
+    static func believableBPM(_ raw: String) -> Int? {
+        guard let d = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)), d.isFinite else { return nil }
+        return believableBPM(Int(clamped: d.rounded()))
+    }
+
+    static func believableBPM(_ bpm: Int?) -> Int? {
+        guard let bpm, (1...999).contains(bpm) else { return nil }
+        return bpm
+    }
+
     static func parsePair(_ raw: String) -> (Int?, Int?) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (nil, nil) }
@@ -297,21 +319,40 @@ internal enum TagParseHelpers {
         return (first, second)
     }
 
-    /// True for track/disc values with text but no number the app can show, such as vinyl-style "A1".
+    static func parseTrackPair(_ raw: String) -> (Int?, Int?) {
+        let (n, total) = parsePair(raw)
+        let first = isZeroth(n, of: total) ? 0 : believableTrackNumber(n)
+        return (first, believableTrackNumber(total))
+    }
+
+    static func parseDiscOrMovementPair(_ raw: String) -> (Int?, Int?) {
+        let (n, total) = parsePair(raw)
+        let first = isZeroth(n, of: total) ? 0 : believableDiscOrMovementNumber(n)
+        return (first, believableDiscOrMovementNumber(total))
+    }
+
+    /// A song hidden before the first one on a disc is ripped as track 0. "0/0" only means that nobody filled it in.
+    private static func isZeroth(_ n: Int?, of total: Int?) -> Bool { n == 0 && total != 0 }
+
+    /// True for track/disc values with text but no number the app can show, such as vinyl-style "A1" or "50000".
     static func isUnreadableNumber(_ raw: String) -> Bool {
-        let (number, total) = parsePair(raw)
+        let (number, total) = parseTrackPair(raw)
         return number == nil && total == nil
             && !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// The year (1000...2100) at the start of "1685", "1999-05-14", "199905", "20240512" or "20240512T1200", or nil.
+    /// Other runs of digits, such as "2999999", are not dates.
     static func parseYear(from raw: String) -> Int? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 4 else { return nil }
-        let prefix = String(trimmed.prefix(4))
-        if let y = Int(prefix), (1000...2999).contains(y) {
-            return y
-        }
-        return nil
+        let digits = raw.trimmingCharacters(in: .whitespacesAndNewlines).utf8.prefix { (0x30...0x39).contains($0) }
+            .map { Int($0) - 0x30 }
+        guard [4, 6, 8, 12, 14].contains(digits.count) else { return nil }
+        let year = digits[0..<4].reduce(0) { $0 * 10 + $1 }
+        guard (1000...2100).contains(year) else { return nil }
+        // Unknown months and days are written as 00.
+        if digits.count >= 6, digits[4] * 10 + digits[5] > 12 { return nil }
+        if digits.count >= 8, digits[6] * 10 + digits[7] > 31 { return nil }
+        return year
     }
 
     static func parseReplayGainDb(_ raw: String) -> Double? {
@@ -322,8 +363,18 @@ internal enum TagParseHelpers {
             .replacingOccurrences(of: "\u{2212}", with: "-")
             .replacingOccurrences(of: ",", with: ".")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let gain = Double(cleaned), gain.isFinite else { return nil }
+        guard let gain = Double(cleaned), gain.isFinite, (-60.0...60.0).contains(gain) else { return nil }
         return gain
+    }
+
+    /// A believable ReplayGain peak (0...16, where 0 is a silent song).
+    static func parseReplayGainPeak(_ raw: String) -> Double? {
+        guard raw.utf8.count < 1_000 else { return nil }
+        let cleaned = raw
+            .replacingOccurrences(of: ",", with: ".")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let peak = Double(cleaned), peak.isFinite, peak >= 0, peak <= 16.0 else { return nil }
+        return peak
     }
 
     static func formatReplayGainDb(_ value: Double) -> String {
@@ -368,11 +419,12 @@ internal enum TagParseHelpers {
         }
     }
 
-    /// Parse rating string supporting 0..100, 0..5 stars, or 0..1 FMPS floats.
+    /// Parse rating string supporting 0..100, 0..5 stars, 0..1 FMPS floats, or 0..255 POPM values.
+    /// Values outside 0...255 (or non-finite strings such as "inf" or "nan") are not real ratings.
     static func parseRatingString(_ raw: String) -> Int? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let d = Double(trimmed) else { return nil }
-        if d <= 0 { return 0 }
+        guard let d = Double(trimmed), d.isFinite, d >= 0, d <= 255 else { return nil }
+        if d == 0 { return 0 }
         if d <= 1.0 && trimmed.contains(".") {
             return min(100, max(0, Int(clamped: (d * 100.0).rounded())))
         }
@@ -389,8 +441,8 @@ internal enum TagParseHelpers {
     /// Parse FMPS_RATING strictly on the 0.0...1.0 scale (so `"1"` -> 100, `"0.8"` -> 80, `"0"` -> 0).
     static func parseFMPSRatingString(_ raw: String) -> Int? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let d = Double(trimmed) else { return nil }
-        if d <= 0 { return 0 }
+        guard let d = Double(trimmed), d.isFinite, d >= 0, d <= 255 else { return nil }
+        if d == 0 { return 0 }
         if d <= 1.0 {
             return min(100, max(0, Int(clamped: (d * 100.0).rounded())))
         }

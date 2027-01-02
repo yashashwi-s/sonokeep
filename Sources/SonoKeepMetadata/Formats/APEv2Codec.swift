@@ -567,17 +567,17 @@ public enum APEv2Codec {
             case "WORK": track.work = first
             case "MOVEMENT", "MOVEMENTNAME": track.movement = first
             case "MOVEMENTNUMBER":
-                let (n, t) = TagParseHelpers.parsePair(first)
+                let (n, t) = TagParseHelpers.parseDiscOrMovementPair(first)
                 if let n { track.movementNumber = n }
                 if let t { track.movementTotal = t }
             case "MOVEMENTTOTAL":
-                if let t = Int(first) { track.movementTotal = t }
+                if let t = TagParseHelpers.believableDiscOrMovementNumber(Int(first)) { track.movementTotal = t }
             case "TRACK":
-                let (n, t) = TagParseHelpers.parsePair(first)
+                let (n, t) = TagParseHelpers.parseTrackPair(first)
                 if let n { track.trackNumber = n }
                 if let t { track.trackTotal = t }
             case "DISC":
-                let (n, t) = TagParseHelpers.parsePair(first)
+                let (n, t) = TagParseHelpers.parseDiscOrMovementPair(first)
                 if let n { track.discNumber = n }
                 if let t { track.discTotal = t }
             case "YEAR", "DATE":
@@ -593,7 +593,7 @@ public enum APEv2Codec {
             case "CATALOGNUMBER", "CATALOG": track.catalogNumber = first
             case "LABEL", "PUBLISHER": track.recordLabel = first
             case "BPM":
-                if let d = Double(first) { track.bpm = Int(clamped: d.rounded()) }
+                if let bpm = TagParseHelpers.believableBPM(first) { track.bpm = bpm }
             case "INITIALKEY", "KEY": track.musicalKey = first
             case "COMPILATION": track.isCompilation = TagParseHelpers.parseBoolFlag(first)
             case "GAPLESS": track.isGapless = TagParseHelpers.parseBoolFlag(first)
@@ -606,10 +606,14 @@ public enum APEv2Codec {
             case "STYLE": TagParseHelpers.appendUnique(vals, to: &styles)
             case "LYRICS": track.lyricsPlain = first
             case "SYNCEDLYRICS": track.lyricsSyncedLRC = first
-            case "REPLAYGAIN_TRACK_GAIN": track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(first)
-            case "REPLAYGAIN_TRACK_PEAK": track.replayGainTrackPeak = Double(first)
-            case "REPLAYGAIN_ALBUM_GAIN": track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(first)
-            case "REPLAYGAIN_ALBUM_PEAK": track.replayGainAlbumPeak = Double(first)
+            case "REPLAYGAIN_TRACK_GAIN":
+                if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainTrackDb = v }
+            case "REPLAYGAIN_TRACK_PEAK":
+                if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainTrackPeak = v }
+            case "REPLAYGAIN_ALBUM_GAIN":
+                if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainAlbumDb = v }
+            case "REPLAYGAIN_ALBUM_PEAK":
+                if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainAlbumPeak = v }
             case "MUSICBRAINZ_RELEASETRACKID": track.musicBrainzTrackID = first
             case "MUSICBRAINZ_TRACKID": track.musicBrainzRecordingID = first
             case "MUSICBRAINZ_ALBUMID": track.musicBrainzReleaseID = first

@@ -69,23 +69,23 @@ public enum VorbisCommentCodec {
             case "MOVEMENT", "MOVEMENTNAME":
                 if !trimmed.isEmpty { track.movement = trimmed }
             case "MOVEMENTNUMBER":
-                let (n, total) = TagParseHelpers.parsePair(trimmed)
+                let (n, total) = TagParseHelpers.parseDiscOrMovementPair(trimmed)
                 if let n { track.movementNumber = n }
                 if let total { track.movementTotal = total }
             case "MOVEMENTTOTAL":
-                if let t = Int(trimmed) { track.movementTotal = t }
+                if let t = TagParseHelpers.believableDiscOrMovementNumber(Int(trimmed)) { track.movementTotal = t }
             case "TRACKNUMBER":
-                let (n, total) = TagParseHelpers.parsePair(trimmed)
+                let (n, total) = TagParseHelpers.parseTrackPair(trimmed)
                 if let n { track.trackNumber = n }
                 if let total { track.trackTotal = total }
             case "TRACKTOTAL", "TOTALTRACKS":
-                if let t = Int(trimmed) { track.trackTotal = t }
+                if let t = TagParseHelpers.believableTrackNumber(Int(trimmed)) { track.trackTotal = t }
             case "DISCNUMBER":
-                let (n, total) = TagParseHelpers.parsePair(trimmed)
+                let (n, total) = TagParseHelpers.parseDiscOrMovementPair(trimmed)
                 if let n { track.discNumber = n }
                 if let total { track.discTotal = total }
             case "DISCTOTAL", "TOTALDISCS":
-                if let t = Int(trimmed) { track.discTotal = t }
+                if let t = TagParseHelpers.believableDiscOrMovementNumber(Int(trimmed)) { track.discTotal = t }
             case "DATE", "YEAR":
                 if !trimmed.isEmpty {
                     if key == "DATE" || track.releaseDate == nil {
@@ -114,7 +114,7 @@ public enum VorbisCommentCodec {
             case "LABEL", "ORGANIZATION", "PUBLISHER":
                 if !trimmed.isEmpty { track.recordLabel = trimmed }
             case "BPM", "TEMPO":
-                if let d = Double(trimmed) { track.bpm = Int(clamped: d.rounded()) }
+                if let bpm = TagParseHelpers.believableBPM(trimmed) { track.bpm = bpm }
             case "INITIALKEY", "KEY":
                 if !trimmed.isEmpty { track.musicalKey = trimmed }
             case "COMPILATION":
@@ -140,20 +140,22 @@ public enum VorbisCommentCodec {
             case "SYNCEDLYRICS":
                 if !val.isEmpty { track.lyricsSyncedLRC = val }
             case "REPLAYGAIN_TRACK_GAIN":
-                track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(trimmed)
+                if let v = TagParseHelpers.parseReplayGainDb(trimmed) { track.replayGainTrackDb = v }
             case "REPLAYGAIN_TRACK_PEAK":
-                track.replayGainTrackPeak = Double(trimmed)
+                if let v = TagParseHelpers.parseReplayGainPeak(trimmed) { track.replayGainTrackPeak = v }
             case "REPLAYGAIN_ALBUM_GAIN":
-                track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(trimmed)
+                if let v = TagParseHelpers.parseReplayGainDb(trimmed) { track.replayGainAlbumDb = v }
             case "REPLAYGAIN_ALBUM_PEAK":
-                track.replayGainAlbumPeak = Double(trimmed)
+                if let v = TagParseHelpers.parseReplayGainPeak(trimmed) { track.replayGainAlbumPeak = v }
             case "R128_TRACK_GAIN":
-                if track.replayGainTrackDb == nil, let q78 = Double(trimmed) {
-                    track.replayGainTrackDb = (q78 / 256.0) + 5.0
+                if track.replayGainTrackDb == nil, let q78 = Double(trimmed), q78.isFinite {
+                    let db = (q78 / 256.0) + 5.0
+                    if (-60.0...60.0).contains(db) { track.replayGainTrackDb = db }
                 }
             case "R128_ALBUM_GAIN":
-                if track.replayGainAlbumDb == nil, let q78 = Double(trimmed) {
-                    track.replayGainAlbumDb = (q78 / 256.0) + 5.0
+                if track.replayGainAlbumDb == nil, let q78 = Double(trimmed), q78.isFinite {
+                    let db = (q78 / 256.0) + 5.0
+                    if (-60.0...60.0).contains(db) { track.replayGainAlbumDb = db }
                 }
             case "MUSICBRAINZ_RELEASETRACKID":
                 if !trimmed.isEmpty { track.musicBrainzTrackID = trimmed }

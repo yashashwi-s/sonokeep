@@ -293,8 +293,12 @@ public enum ID3TagCodec {
         func bytes(_ start: Int, _ len: Int) -> Data {
             Data(data[start..<(start + len)].prefix { $0 != 0 })
         }
+        func wholeField(_ start: Int, _ len: Int) -> Data {
+            let stored = bytes(start, len)
+            return stored.count == len ? LegacyTagText.withoutCutCharacter(stored) : stored
+        }
         let legacyText = LegacyTagText(
-            fields: [bytes(3, 30), bytes(33, 30), bytes(63, 30), bytes(97, isV11 ? 28 : 30)].map(LegacyTagText.withoutCutCharacter)
+            fields: [wholeField(3, 30), wholeField(33, 30), wholeField(63, 30), wholeField(97, isV11 ? 28 : 30)]
         )
         func readTrimmed(_ start: Int, _ len: Int) -> String {
             let stored = bytes(start, len)
@@ -313,7 +317,7 @@ public enum ID3TagCodec {
         if !title.isEmpty { track.title = title }
         if !artist.isEmpty { track.artists = [artist] }
         if !album.isEmpty { track.album = album }
-        if let y = Int(yearStr), (1000...2999).contains(y) { track.year = y }
+        if let y = TagParseHelpers.parseYear(from: yearStr) { track.year = y }
         if !comment.isEmpty { track.comment = comment }
         if let t = trackNum, t > 0 { track.trackNumber = t }
         if genreIdx < id3v1Genres.count {
@@ -445,7 +449,7 @@ public enum ID3TagCodec {
                 if majorVersion == 4 {
                     frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
-                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                    frameSize = resolveID3v23FrameSize(in: body, headerOffset: offset)
                 }
                 frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
                 offset += 10
@@ -526,13 +530,13 @@ public enum ID3TagCodec {
                 TagParseHelpers.appendUnique(vals, to: &v2Conductors)
             case "TRCK":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
-                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    let (n, total) = TagParseHelpers.parseTrackPair(raw)
                     if let n { track.trackNumber = n }
                     if let total { track.trackTotal = total }
                 }
             case "TPOS":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
-                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    let (n, total) = TagParseHelpers.parseDiscOrMovementPair(raw)
                     if let n { track.discNumber = n }
                     if let total { track.discTotal = total }
                 }
@@ -573,7 +577,7 @@ public enum ID3TagCodec {
                 }
             case "MVIN":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first {
-                    let (n, total) = TagParseHelpers.parsePair(raw)
+                    let (n, total) = TagParseHelpers.parseDiscOrMovementPair(raw)
                     if let n { track.movementNumber = n }
                     if let total { track.movementTotal = total }
                 }
@@ -591,8 +595,8 @@ public enum ID3TagCodec {
                 }
             case "TBPM":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first,
-                   let d = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                    track.bpm = Int(clamped: d.rounded())
+                   let bpm = TagParseHelpers.believableBPM(raw) {
+                    track.bpm = bpm
                 }
             case "TKEY":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
@@ -702,7 +706,7 @@ public enum ID3TagCodec {
         if let groupingFromTIT1, groupingFromTIT1 == explicitWork, track.grouping == groupingFromTIT1 {
             track.grouping = nil
         }
-        if let releaseDate = track.releaseDate, releaseDate.count == 4, Int(releaseDate) != nil,
+        if let releaseDate = track.releaseDate, releaseDate.count == 4, TagParseHelpers.parseYear(from: releaseDate) != nil,
            let dayAndMonth, dayAndMonth.count == 4,
            let day = Int(dayAndMonth.prefix(2)), let month = Int(dayAndMonth.suffix(2)),
            (1...31).contains(day), (1...12).contains(month) {
@@ -790,7 +794,7 @@ public enum ID3TagCodec {
                 if majorVersion == 4 {
                     frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
-                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                    frameSize = resolveID3v23FrameSize(in: body, headerOffset: offset)
                 }
                 frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
                 offset += 10
@@ -1558,13 +1562,13 @@ public enum ID3TagCodec {
         let first = values[0]
         switch description.uppercased() {
         case "REPLAYGAIN_TRACK_GAIN":
-            track.replayGainTrackDb = TagParseHelpers.parseReplayGainDb(first)
+            if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainTrackDb = v }
         case "REPLAYGAIN_TRACK_PEAK":
-            track.replayGainTrackPeak = Double(first)
+            if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainTrackPeak = v }
         case "REPLAYGAIN_ALBUM_GAIN":
-            track.replayGainAlbumDb = TagParseHelpers.parseReplayGainDb(first)
+            if let v = TagParseHelpers.parseReplayGainDb(first) { track.replayGainAlbumDb = v }
         case "REPLAYGAIN_ALBUM_PEAK":
-            track.replayGainAlbumPeak = Double(first)
+            if let v = TagParseHelpers.parseReplayGainPeak(first) { track.replayGainAlbumPeak = v }
         case "MUSICBRAINZ RELEASE TRACK ID", "MUSICBRAINZ_RELEASETRACKID":
             track.musicBrainzTrackID = first
         case "MUSICBRAINZ TRACK ID", "MUSICBRAINZ_TRACKID", "MUSICBRAINZ RECORDING ID":
@@ -1820,7 +1824,7 @@ public enum ID3TagCodec {
         var result: [String] = []
         // Many taggers write one byte-order mark for the whole list, so later strings follow the first one.
         let listByteOrder: Data? = {
-            guard encoding == 1, data.count >= 2 else { return nil }
+            guard isUTF16Encoding(encoding), data.count >= 2 else { return nil }
             let mark = Data(data.prefix(2))
             return mark == Data([0xFF, 0xFE]) || mark == Data([0xFE, 0xFF]) ? mark : nil
         }()
@@ -1854,17 +1858,35 @@ public enum ID3TagCodec {
 
     private static func decodeWithZeros(_ data: Data, encoding: UInt8) -> String {
         guard !data.isEmpty else { return "" }
+        let base = data.startIndex
         switch encoding {
         case 0: // ISO-8859-1
             return String(data: data, encoding: .isoLatin1) ?? String(decoding: data, as: UTF8.self)
-        case 1: // UTF-16 with BOM
-            if data.count >= 2 && data[0] == 0xFF && data[1] == 0xFE {
+        case 1: // UTF-16 with BOM (Windows taggers sometimes omit the BOM and write UTF-16LE)
+            if data.count >= 2 && data[base] == 0xFF && data[base + 1] == 0xFE {
                 return String(data: Data(data.dropFirst(2)), encoding: .utf16LittleEndian) ?? ""
-            } else if data.count >= 2 && data[0] == 0xFE && data[1] == 0xFF {
+            } else if data.count >= 2 && data[base] == 0xFE && data[base + 1] == 0xFF {
                 return String(data: Data(data.dropFirst(2)), encoding: .utf16BigEndian) ?? ""
             }
-            return String(data: data, encoding: .utf16) ?? ""
-        case 2: // UTF-16BE
+            var evenZeros = 0, oddZeros = 0
+            let pairCount = data.count / 2
+            for p in 0..<pairCount {
+                if data[base + p * 2] == 0x00 { evenZeros += 1 }
+                if data[base + p * 2 + 1] == 0x00 { oddZeros += 1 }
+            }
+            if oddZeros > evenZeros {
+                return String(data: data, encoding: .utf16LittleEndian) ?? ""
+            }
+            if evenZeros > oddZeros {
+                return String(data: data, encoding: .utf16BigEndian) ?? ""
+            }
+            return String(data: data, encoding: .utf16LittleEndian) ?? String(data: data, encoding: .utf16) ?? ""
+        case 2: // UTF-16BE (honor and strip an accidental BOM if a tagger wrote one)
+            if data.count >= 2 && data[base] == 0xFF && data[base + 1] == 0xFE {
+                return String(data: Data(data.dropFirst(2)), encoding: .utf16LittleEndian) ?? ""
+            } else if data.count >= 2 && data[base] == 0xFE && data[base + 1] == 0xFF {
+                return String(data: Data(data.dropFirst(2)), encoding: .utf16BigEndian) ?? ""
+            }
             return String(data: data, encoding: .utf16BigEndian) ?? ""
         default: // 3 = UTF-8
             return String(decoding: data, as: UTF8.self)
@@ -1991,6 +2013,31 @@ public enum ID3TagCodec {
             }
         }
         return syncSz
+    }
+
+    /// Resolves an ID3v2.3 frame size field, preferring the spec plain UInt32BE size while recovering when
+    /// a buggy tagger wrote a synchsafe size >= 128 bytes instead.
+    private static func resolveID3v23FrameSize(in body: Data, headerOffset offset: Int) -> Int {
+        let rawU32 = readUInt32BE(body, at: offset + 4)
+        let rawSz = Int(rawU32)
+        if (rawU32 & 0x8080_8080) != 0 {
+            return rawSz
+        }
+        let syncSz = Int(readSyncsafe32(body, at: offset + 4))
+        guard rawSz != syncSz else {
+            return rawSz
+        }
+        let remaining = body.count - (offset + 10)
+        guard remaining >= 0 else {
+            return rawSz
+        }
+        if rawSz <= remaining && isValidID3v24FrameBoundary(in: body, at: offset + 10 + rawSz) {
+            return rawSz
+        }
+        if syncSz <= remaining && isValidID3v24FrameBoundary(in: body, at: offset + 10 + syncSz) {
+            return syncSz
+        }
+        return rawSz
     }
 
     private static func mapV22FrameID(_ id3: String) -> String {
@@ -2263,6 +2310,22 @@ public enum ID3TagCodec {
 
         let audioBytes = audioEnd - frame.offset
 
+        // Reject Xing/Info/VBRI headers whose declared frame count cannot match any real MPEG bitrate (8...448 kbps,
+        // with 4...640 kbps margin). Random bytes there otherwise report hundreds of days or thousands of kbps.
+        func isPlausibleVBRHeader(totalFrames: UInt32, totalBytes: UInt32?) -> Bool {
+            guard totalFrames > 0 else { return false }
+            let duration = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
+            guard duration > 0 && duration.isFinite else { return false }
+            let audioKbps = Double(audioBytes) * 8.0 / duration / 1000.0
+            guard audioKbps <= 640.0 else { return false }
+            let declaredBytes = totalBytes.map { Int($0) } ?? 0
+            if declaredBytes > 0 && audioBytes < Int(Double(declaredBytes) * 0.85) {
+                let declaredKbps = Double(declaredBytes) * 8.0 / duration / 1000.0
+                return (4.0...640.0).contains(declaredKbps) && duration <= 24 * 3600
+            }
+            return audioKbps >= 4.0
+        }
+
         // Check Xing / Info header inside first frame
         let sideInfoLen: Int
         if frame.verBits == 3 {
@@ -2286,7 +2349,7 @@ public enum ID3TagCodec {
                     totalBytes = readUInt32BE(data, at: cursor)
                     cursor += 4
                 }
-                if let totalFrames, totalFrames > 0 {
+                if let totalFrames, isPlausibleVBRHeader(totalFrames: totalFrames, totalBytes: totalBytes) {
                     info.durationSeconds = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
                     if info.durationSeconds > 0 {
                         info.bitrateKbps = Int(clamped: (Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
@@ -2307,7 +2370,7 @@ public enum ID3TagCodec {
             if tag == "VBRI" {
                 let totalBytes = readUInt32BE(data, at: vbriOffset + 10)
                 let totalFrames = readUInt32BE(data, at: vbriOffset + 14)
-                if totalFrames > 0 {
+                if isPlausibleVBRHeader(totalFrames: totalFrames, totalBytes: totalBytes > 0 ? totalBytes : nil) {
                     info.durationSeconds = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
                     if info.durationSeconds > 0 {
                         info.bitrateKbps = Int(clamped: (Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
@@ -2589,7 +2652,7 @@ public enum ID3TagCodec {
                 if majorVersion == 4 {
                     frameSize = resolveID3v24FrameSize(in: body, headerOffset: offset)
                 } else {
-                    frameSize = Int(readUInt32BE(body, at: offset + 4))
+                    frameSize = resolveID3v23FrameSize(in: body, headerOffset: offset)
                 }
                 frameFlags = (UInt16(body[offset + 8]) << 8) | UInt16(body[offset + 9])
                 offset += 10
