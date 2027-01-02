@@ -54,15 +54,12 @@ public struct HeardInFullIndexView: View {
         return years.sorted(by: >)
     }
 
-    private var totalSeconds: Double {
-        entries.reduce(0.0) { $0 + max(0, $1.durationSeconds) }
-    }
-
     private static let rowDateFormatter = DateFormatter.dayAndMonth()
 
     public var body: some View {
         let px = contrast == .increased ? 1.0 : (1.0 / max(1.0, displayScale))
         let rows = entries
+        let totalDuration = rows.reduce(0.0) { $0 + max(0, $1.durationSeconds) }
 
         VStack(alignment: .leading, spacing: 10) {
             // Swiss editorial header
@@ -73,7 +70,7 @@ public struct HeardInFullIndexView: View {
                         .foregroundStyle(surface.primaryInk)
                         .accessibilityAddTraits(.isHeader)
 
-                    Text("\(countText(rows.count, "album")) · \(HeardInFullIndexEntry.formatDuration(totalSeconds)) · every track ≥90% in order, zero skips")
+                    Text("\(countText(rows.count, "album")) · \(HeardInFullIndexEntry.formatDuration(totalDuration)) · every track ≥90% in order, zero skips")
                         .font(.system(size: 11, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(surface.secondaryInk)
@@ -97,24 +94,27 @@ public struct HeardInFullIndexView: View {
                         .padding(.vertical, 4)
                         .overlay(Rectangle().strokeBorder(surface.hairline, lineWidth: px))
                 } else {
-                    Picker("Year", selection: $selectedYear) {
-                        ForEach(availableYears, id: \.self) { yr in
-                            Text(String(yr)).tag(yr)
+                    HStack(spacing: 12) {
+                        Picker("Year", selection: $selectedYear) {
+                            ForEach(availableYears, id: \.self) { yr in
+                                Text(String(yr)).tag(yr)
+                            }
                         }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 82)
-                    .accessibilityLabel("Heard in Full index year")
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .frame(width: 82)
+                        .accessibilityLabel("Heard in Full index year")
 
-                    Picker("Format", selection: $exportFormat) {
-                        Text("Portrait").tag(ArchiveEditionFormat.portrait)
-                        Text("Square").tag(ArchiveEditionFormat.square)
+                        Picker("Format", selection: $exportFormat) {
+                            Text("Portrait").tag(ArchiveEditionFormat.portrait)
+                            Text("Square").tag(ArchiveEditionFormat.square)
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .frame(width: 90)
+                        .accessibilityLabel("Export image aspect ratio")
                     }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .frame(width: 90)
-                    .accessibilityLabel("Export image aspect ratio")
+                    .measuredOnce()
                 }
 
                 Button {

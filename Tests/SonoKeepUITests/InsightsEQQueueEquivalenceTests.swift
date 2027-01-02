@@ -308,4 +308,113 @@ final class InsightsEQQueueEquivalenceTests: XCTestCase {
         let styledRowView = try XCTUnwrap(table.rowView(atRow: playingRow, makeIfNecessary: true))
         XCTAssertEqual(styledRowView.interiorBackgroundStyle, .normal, "Custom skin selection must keep interiorBackgroundStyle .normal")
     }
+
+    // MARK: - Collection Insights: Staged vs At-Once Rendering & Subcard Refresh Equivalence
+
+    func testCollectionInsightsStagedChartsAndSubcardsRenderAndRefreshCleanly() async throws {
+        let tracks: [Track] = [
+            Track(
+                filePath: "/Music/Miles Davis/Kind of Blue/01.flac",
+                fileSize: 45_000_000,
+                format: .flac,
+                sampleRate: 96_000,
+                bitDepth: 24,
+                durationSeconds: 320,
+                isLossless: true,
+                isHiRes: true,
+                dynamicRangeDR: 14,
+                title: "So What",
+                artists: ["Miles Davis"],
+                album: "Kind of Blue",
+                albumArtists: ["Miles Davis"],
+                year: 1959,
+                playCount: 25,
+                spectralVerdict: SpectralVerdict.verifiedHiRes.rawValue
+            ),
+            Track(
+                filePath: "/Music/Loud Band/Brickwall/01.flac",
+                fileSize: 32_000_000,
+                format: .flac,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                durationSeconds: 210,
+                isLossless: true,
+                isHiRes: false,
+                dynamicRangeDR: 5,
+                title: "Loud Track",
+                artists: ["Loud Band"],
+                album: "Brickwall",
+                albumArtists: ["Loud Band"],
+                year: 2012,
+                playCount: 10,
+                spectralVerdict: SpectralVerdict.fakeHiRes.rawValue
+            ),
+            Track(
+                filePath: "/Music/Synth/Neon/01.mp3",
+                fileSize: 8_000_000,
+                format: .mp3,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                durationSeconds: 240,
+                isLossless: false,
+                isHiRes: false,
+                dynamicRangeDR: 8,
+                title: "Neon",
+                artists: ["Synth"],
+                album: "Neon",
+                albumArtists: ["Synth"],
+                year: 2020,
+                playCount: 5,
+                spectralVerdict: SpectralVerdict.unscanned.rawValue
+            )
+        ]
+
+        let robot = try await MacRobot(tracks: tracks) { $0.destination = .allTracks }
+        defer { robot.close() }
+        let state = robot.state
+        let loaded = await eventually { state.allTracks.count == 3 }
+        XCTAssertTrue(loaded)
+
+        // Open Insights in staged mode and settle through all LaterSection turns
+        state.destination = .insights(.overview)
+        await robot.settle(0.8)
+
+        // MasteringAtlasCard.task must still populate masteringAtlasSummary without duplicate triggerRecompute refresh
+        let atlasPopulated = await eventually { state.masteringAtlasSummary.measuredAlbumCount == 3 }
+        XCTAssertTrue(atlasPopulated, "MasteringAtlasCard must populate summary on first Insights visit")
+        XCTAssertEqual(state.masteringAtlasSummary.points.count, 3)
+
+        // Verify at-once whole-page rendering (used by snapshot & page-part tests) lays out and displays cleanly
+        let host = NSHostingView(
+            rootView: InsightsContainerView(initialTab: .overview)
+                .environment(\.laterSectionsAtOnce, true)
+                .environmentObject(state)
+                .skThemedPresentation(appState: state)
+        )
+        host.frame = NSRect(x: 0, y: 0, width: 1_040, height: 900)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        XCTAssertGreaterThan(host.bounds.width, 0)
+        XCTAssertGreaterThan(host.bounds.height, 0)
+        window.contentView = nil
+        window.close()
+
+        // Verify MasteringAtlasCard with both normal (DR > 6) and compressed (DR <= 6) dots lays out and displays cleanly
+        let atlasHost = NSHostingView(
+            rootView: MasteringAtlasCard(overrideSummary: state.masteringAtlasSummary)
+                .environmentObject(state)
+                .skThemedPresentation(appState: state)
+        )
+        atlasHost.frame = NSRect(x: 0, y: 0, width: 880, height: 320)
+        let atlasWin = NSWindow(contentRect: atlasHost.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        atlasWin.isReleasedWhenClosed = false
+        atlasWin.contentView = atlasHost
+        atlasHost.layoutSubtreeIfNeeded()
+        atlasWin.displayIfNeeded()
+        atlasWin.contentView = nil
+        atlasWin.close()
+    }
 }

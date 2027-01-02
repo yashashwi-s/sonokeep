@@ -552,11 +552,13 @@ public struct InsightsContainerView: View {
                     }
                 }
                 .segmentsOrMenu()
+                .measuredOnce()
 
                 Spacer()
             }
             .padding(.horizontal, SKTokens.space24)
             .padding(.vertical, SKTokens.space12)
+            .measuredOnce()
             .background(palette.surface)
 
             Divider().overlay(palette.hairline)
@@ -600,11 +602,6 @@ public struct CollectionInsightsView: View {
     @State private var artistSortMode: TopArtistSortMode = .byPlays
     @State private var computeTask: Task<Void, Never>?
 
-    private let gridColumns = [
-        GridItem(.flexible(), spacing: SKTokens.space16),
-        GridItem(.flexible(), spacing: SKTokens.space16)
-    ]
-
     public init(
         onOpenFocusFilter: ((String, FocusFilterState) -> Void)? = nil,
         onReviewSuspectFiles: (() -> Void)? = nil,
@@ -642,19 +639,32 @@ public struct CollectionInsightsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                let hasMeasuredDR = snapshot.measuredDRTrackCount > 0
+                let integrityTurn = hasMeasuredDR ? 3 : 2
+                let storageTurn = hasMeasuredDR ? 4 : 3
+                let artistsTurn = hasMeasuredDR ? 5 : 4
+                let atlasTurn = hasMeasuredDR ? 6 : 5
+                let heardTurn = hasMeasuredDR ? 7 : 6
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: SKTokens.space16) {
-                        LazyVGrid(columns: gridColumns, spacing: SKTokens.space16) {
+                        EvenColumns(spacing: SKTokens.space16) {
                             formatCard
-                            resolutionCard
-                            dynamicRangeCard
-                            spectralIntegrityCard
-                            storageCard
-                            topArtistsCard
+                            resolutionCard(chartTurn: 1)
                         }
 
-                        LaterSection(turn: 1) { MasteringAtlasCard() }
-                        LaterSection(turn: 2) { HeardInFullIndexView() }
+                        EvenColumns(spacing: SKTokens.space16) {
+                            dynamicRangeCard(chartTurn: 2)
+                            spectralIntegrityCard(chartTurn: integrityTurn)
+                        }
+
+                        EvenColumns(spacing: SKTokens.space16) {
+                            storageCard(chartTurn: storageTurn)
+                            topArtistsCard(chartTurn: artistsTurn)
+                        }
+
+                        LaterSection(turn: atlasTurn) { MasteringAtlasCard() }
+                        LaterSection(turn: heardTurn) { HeardInFullIndexView() }
                     }
                     .padding(SKTokens.space24)
                 }
@@ -666,19 +676,19 @@ public struct CollectionInsightsView: View {
             ArchiveEditionSheet().skThemedPresentation(appState: appState)
         }
         .onAppear {
-            triggerRecompute()
+            triggerRecompute(refreshSubcards: false)
         }
         .onDisappear {
             computeTask?.cancel()
         }
         .onChange(of: appState.allTracks.count) { _, _ in
-            triggerRecompute()
+            triggerRecompute(refreshSubcards: true)
         }
         .onChange(of: appState.isScanning) { _, isScanning in
-            if !isScanning { triggerRecompute() }
+            if !isScanning { triggerRecompute(refreshSubcards: true) }
         }
         .onChange(of: appState.isMeasuringMasteringAtlas) { _, isMeasuring in
-            if !isMeasuring { triggerRecompute() }
+            if !isMeasuring { triggerRecompute(refreshSubcards: true) }
         }
     }
 
@@ -699,6 +709,7 @@ public struct CollectionInsightsView: View {
         }
         .padding(.horizontal, SKTokens.space24)
         .padding(.vertical, SKTokens.space12)
+        .measuredOnce()
         .background(palette.surface)
     }
 
@@ -770,7 +781,6 @@ public struct CollectionInsightsView: View {
     private var formatCard: some View {
         let items = Array(snapshot.formatBuckets.prefix(8))
         let formatCount = snapshot.formatBuckets.count
-        let maxVal = max(1.0, Double(items.map(\.trackCount).max() ?? 1))
         return insightCard(
             title: String(localized: "Format"),
             subtitle: String(localized: "\(countText(formatCount, "format")) in library"),
@@ -793,68 +803,22 @@ public struct CollectionInsightsView: View {
                 }
             }
         ) {
-            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
-                BarMark(
-                    x: .value("Tracks", bucket.trackCount),
-                    y: .value("Format", bucket.label),
-                    height: .fixed(22)
-                )
-                .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
-                .cornerRadius(SKTokens.artworkRadius)
-                .annotation(position: .trailing, alignment: .leading, spacing: 4) {
-                    Text("\(bucket.trackCount)")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .monospacedDigit()
-                }
+            FormatInsightChartView(
+                items: items,
+                palette: palette,
+                textSize: textSize
+            ) { format in
+                let target = CollectionInsightsAggregator.focusFilter(forFormat: format)
+                dispatchFocusFilter(title: target.title, filter: target.filter)
             }
-            .chartXScale(domain: 0...(maxVal * 1.18))
-            .chartYScale(range: .plotDimension(padding: 8))
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(preset: .extended, position: .leading, values: items.map(\.label)) { _ in
-                    AxisValueLabel(collisionResolution: .disabled)
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.ink)
-                }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geo in
-                    Rectangle()
-                        .fill(Color.clear)
-                        .contentShape(Rectangle())
-                        .onTapGesture { location in
-                            guard let plotFrame = proxy.plotFrame else { return }
-                            let origin = geo[plotFrame].origin
-                            let yPos = location.y - origin.y
-                            if let label: String = proxy.value(atY: yPos),
-                               let match = items.first(where: { $0.label == label }) {
-                                let target = CollectionInsightsAggregator.focusFilter(forFormat: match.format)
-                                dispatchFocusFilter(title: target.title, filter: target.filter)
-                            }
-                        }
-                }
-            }
-            .frame(height: max(56, CGFloat(max(1, items.count)) * 34 + 16))
-            .frame(minHeight: 220, alignment: .top)
-            .accessibilityChartDescriptor(
-                SKBarChartAXDescriptor(
-                    title: String(localized: "Format distribution"),
-                    summary: items.first.map { String(localized: "Top format: \($0.label) with \(countText($0.trackCount, "track")).") } ?? String(localized: "No tracks."),
-                    categoryAxisTitle: String(localized: "Format"),
-                    valueAxisTitle: String(localized: "Tracks"),
-                    valueUnitSuffix: String(localized: " tracks"),
-                    points: items.map { ($0.label, Double($0.trackCount)) }
-                )
-            )
+            .equatable()
         }
     }
 
     // MARK: - Card 2: Resolution
 
-    private var resolutionCard: some View {
+    private func resolutionCard(chartTurn: Int) -> some View {
         let items = snapshot.resolutionBuckets
-        let peakBucket = items.max(by: { $0.trackCount < $1.trackCount })
         let nonZeroItems = items.filter { $0.trackCount > 0 }
         return insightCard(
             title: String(localized: "sound.resolution", defaultValue: "Resolution"),
@@ -877,65 +841,23 @@ public struct CollectionInsightsView: View {
                 }
             }
         ) {
-            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
-                let isPeak = bucket.kind == peakBucket?.kind && bucket.trackCount > 0
-                BarMark(
-                    x: .value("Resolution", bucket.kind.displayLabel),
-                    y: .value("Tracks", bucket.trackCount),
-                    width: .fixed(28)
-                )
-                .foregroundStyle(isPeak ? palette.accent : palette.chartStep(min(4, index)))
-                .cornerRadius(SKTokens.artworkRadius)
-                .annotation(position: .top, alignment: .center, spacing: 4) {
-                    if bucket.trackCount > 0 {
-                        Text("\(bucket.trackCount)")
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                            .monospacedDigit()
-                    }
+            LaterSection(turn: chartTurn, fills: true) {
+                ResolutionInsightChartView(
+                    items: items,
+                    palette: palette,
+                    textSize: textSize
+                ) { kind in
+                    openResolutionDrillDown(kind)
                 }
-            }
-            .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks { _ in
-                    AxisValueLabel()
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.ink)
-                }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geo in
-                    Rectangle()
-                        .fill(Color.clear)
-                        .contentShape(Rectangle())
-                        .onTapGesture { location in
-                            guard let plotFrame = proxy.plotFrame else { return }
-                            let origin = geo[plotFrame].origin
-                            let xPos = location.x - origin.x
-                            if let label: String = proxy.value(atX: xPos),
-                               let kind = ResolutionBucketKind.allCases.first(where: { $0.displayLabel == label }) {
-                                openResolutionDrillDown(kind)
-                            }
-                        }
-                }
+                .equatable()
             }
             .frame(height: 220)
-            .accessibilityChartDescriptor(
-                SKBarChartAXDescriptor(
-                    title: String(localized: "Resolution breakdown"),
-                    summary: peakBucket.map { String(localized: "Most common resolution: \($0.kind.displayLabel) with \(countText($0.trackCount, "track")).") } ?? String(localized: "No tracks."),
-                    categoryAxisTitle: String(localized: "sound.resolution", defaultValue: "Resolution"),
-                    valueAxisTitle: String(localized: "Tracks"),
-                    valueUnitSuffix: String(localized: " tracks"),
-                    points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
-                )
-            )
         }
     }
 
     // MARK: - Card 3: Dynamic Range
 
-    private var dynamicRangeCard: some View {
+    private func dynamicRangeCard(chartTurn: Int) -> some View {
         let items = snapshot.dynamicRangeBuckets
         let nonZeroItems = items.filter { $0.trackCount > 0 }
         return insightCard(
@@ -964,68 +886,18 @@ public struct CollectionInsightsView: View {
             if snapshot.measuredDRTrackCount == 0 {
                 dynamicRangeEmptyState
             } else {
-                Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
-                    BarMark(
-                        x: .value("DR Bucket", bucket.kind.displayLabel),
-                        y: .value("Tracks", bucket.trackCount),
-                        width: .fixed(28)
-                    )
-                    .foregroundStyle(
-                        bucket.kind.isCaution
-                            ? SKTokens.cautionColor
-                            : (bucket.kind == .drHigh ? palette.chartStep(0) : palette.chartStep(min(4, index + 1)))
-                    )
-                    .cornerRadius(SKTokens.artworkRadius)
-                    .annotation(position: .top, alignment: .center, spacing: 4) {
-                        if bucket.trackCount > 0 {
-                            HStack(spacing: 2) {
-                                if bucket.kind.isCaution {
-                                    Image(systemName: "exclamationmark.triangle")
-                                        .font(.caption2)
-                                }
-                                Text("\(bucket.trackCount)")
-                            }
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(bucket.kind.isCaution ? palette.cautionTextColor : palette.secondaryInk)
-                            .monospacedDigit()
-                        }
+                LaterSection(turn: chartTurn, fills: true) {
+                    DynamicRangeInsightChartView(
+                        items: items,
+                        measuredDRTrackCount: snapshot.measuredDRTrackCount,
+                        palette: palette,
+                        textSize: textSize
+                    ) { kind in
+                        openDynamicRangeDrillDown(kind)
                     }
-                }
-                .chartYAxis(.hidden)
-                .chartXAxis {
-                    AxisMarks { _ in
-                        AxisValueLabel()
-                            .font(SKTokens.monoCaption(textSize))
-                            .foregroundStyle(palette.ink)
-                    }
-                }
-                .chartOverlay { proxy in
-                    GeometryReader { geo in
-                        Rectangle()
-                            .fill(Color.clear)
-                            .contentShape(Rectangle())
-                            .onTapGesture { location in
-                                guard let plotFrame = proxy.plotFrame else { return }
-                                let origin = geo[plotFrame].origin
-                                let xPos = location.x - origin.x
-                                if let label: String = proxy.value(atX: xPos),
-                                   let kind = DynamicRangeBucketKind(rawValue: label) {
-                                    openDynamicRangeDrillDown(kind)
-                                }
-                            }
-                    }
+                    .equatable()
                 }
                 .frame(height: 220)
-                .accessibilityChartDescriptor(
-                    SKBarChartAXDescriptor(
-                        title: String(localized: "Dynamic Range histogram"),
-                        summary: String(localized: "Dynamic range distribution across \(snapshot.measuredDRTrackCount) measured tracks."),
-                        categoryAxisTitle: String(localized: "DR Bucket"),
-                        valueAxisTitle: String(localized: "Tracks"),
-                        valueUnitSuffix: String(localized: " tracks"),
-                        points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
-                    )
-                )
             }
         }
     }
@@ -1066,7 +938,7 @@ public struct CollectionInsightsView: View {
 
     // MARK: - Card 4: Spectral Integrity (100% stacked horizontal bar + Review N suspect files)
 
-    private var spectralIntegrityCard: some View {
+    private func spectralIntegrityCard(chartTurn: Int) -> some View {
         let segments = snapshot.integritySegments
         let suspectCount = snapshot.suspectFileCount
         let checkedCount = snapshot.checkedFileCount
@@ -1096,45 +968,18 @@ public struct CollectionInsightsView: View {
             }
         ) {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
-                Chart(segments) { seg in
-                    BarMark(
-                        xStart: .value("Start", seg.rangeStart),
-                        xEnd: .value("End", seg.rangeEnd),
-                        y: .value("Category", "Integrity")
-                    )
-                    .foregroundStyle(color(for: seg.kind))
-                }
-                .chartXScale(domain: 0...100)
-                .chartXAxis(.hidden)
-                .chartYAxis(.hidden)
-                .chartOverlay { proxy in
-                    GeometryReader { geo in
-                        Rectangle()
-                            .fill(Color.clear)
-                            .contentShape(Rectangle())
-                            .onTapGesture { location in
-                                guard let plotFrame = proxy.plotFrame else { return }
-                                let origin = geo[plotFrame].origin
-                                let xPos = location.x - origin.x
-                                if let pct: Double = proxy.value(atX: xPos),
-                                   let hit = segments.first(where: { pct >= $0.rangeStart && pct <= $0.rangeEnd }) {
-                                    openIntegrityDrillDown(hit.kind)
-                                }
-                            }
+                LaterSection(turn: chartTurn, fills: true) {
+                    SpectralIntegrityChartView(
+                        segments: segments,
+                        totalTrackCount: snapshot.totalTrackCount,
+                        suspectCount: suspectCount,
+                        palette: palette
+                    ) { kind in
+                        openIntegrityDrillDown(kind)
                     }
+                    .equatable()
                 }
                 .frame(height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
-                .accessibilityChartDescriptor(
-                    SKBarChartAXDescriptor(
-                        title: String(localized: "Spectral integrity breakdown"),
-                        summary: String(localized: "\(countText(suspectCount, "suspect file")) out of \(snapshot.totalTrackCount) tracks."),
-                        categoryAxisTitle: String(localized: "Verdict"),
-                        valueAxisTitle: String(localized: "Tracks"),
-                        valueUnitSuffix: String(localized: " tracks"),
-                        points: segments.map { ($0.kind.displayLabel, Double($0.trackCount)) }
-                    )
-                )
 
                 // Clickable counts breakdown
                 VStack(alignment: .leading, spacing: SKTokens.space8) {
@@ -1144,7 +989,7 @@ public struct CollectionInsightsView: View {
                         } label: {
                             HStack(spacing: SKTokens.space8) {
                                 RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                    .fill(color(for: seg.kind))
+                                    .fill(SpectralIntegrityChartView.color(for: seg.kind, palette: palette))
                                     .frame(width: 10, height: 10)
                                     .accessibilityHidden(true)
                                 if seg.kind == .suspect {
@@ -1203,24 +1048,13 @@ public struct CollectionInsightsView: View {
         }
     }
 
-    private func color(for kind: IntegritySegmentKind) -> Color {
-        switch kind {
-        case .verifiedHiRes: return palette.chartStep(0)
-        case .verifiedLossless: return palette.chartStep(1)
-        case .lossy: return palette.chartStep(3)
-        case .suspect: return SKTokens.cautionColor
-        case .inconclusive: return palette.chartStep(2)
-        case .unscanned: return palette.chartStep(4)
-        }
-    }
-
     // MARK: - Card 5: Storage
 
-    private var storageCard: some View {
+    private func storageCard(chartTurn: Int) -> some View {
         let items = Array(snapshot.storageBuckets.prefix(6))
         let totalText = WorkbenchFormatters.byteCount(snapshot.totalLibraryBytes)
         let freeText = snapshot.volumeFreeBytes.map { String(localized: " · \(WorkbenchFormatters.byteCount($0)) free") } ?? ""
-        let maxGB = max(0.1, items.map(\.gigabytes).max() ?? 0.1)
+        let reservedHeight = max(220, max(56, CGFloat(max(1, items.count)) * 34 + 16))
         return insightCard(
             title: String(localized: "Storage"),
             subtitle: String(localized: "\(totalText) total\(freeText)"),
@@ -1243,68 +1077,28 @@ public struct CollectionInsightsView: View {
                 }
             }
         ) {
-            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
-                BarMark(
-                    x: .value("GB", bucket.gigabytes),
-                    y: .value("Format", bucket.label),
-                    height: .fixed(22)
-                )
-                .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
-                .cornerRadius(SKTokens.artworkRadius)
-                .annotation(position: .trailing, alignment: .leading, spacing: 4) {
-                    Text(shownNumber("%.1f GB", bucket.gigabytes))
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .monospacedDigit()
+            LaterSection(turn: chartTurn, fills: true) {
+                StorageInsightChartView(
+                    items: items,
+                    totalText: totalText,
+                    freeText: freeText,
+                    palette: palette,
+                    textSize: textSize
+                ) { format in
+                    let target = CollectionInsightsAggregator.focusFilter(forStorageFormat: format)
+                    dispatchFocusFilter(title: target.title, filter: target.filter)
                 }
+                .equatable()
             }
-            .chartXScale(domain: 0...(maxGB * 1.18))
-            .chartYScale(range: .plotDimension(padding: 8))
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(preset: .extended, position: .leading, values: items.map(\.label)) { _ in
-                    AxisValueLabel(collisionResolution: .disabled)
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.ink)
-                }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geo in
-                    Rectangle()
-                        .fill(Color.clear)
-                        .contentShape(Rectangle())
-                        .onTapGesture { location in
-                            guard let plotFrame = proxy.plotFrame else { return }
-                            let origin = geo[plotFrame].origin
-                            let yPos = location.y - origin.y
-                            if let label: String = proxy.value(atY: yPos),
-                               let match = items.first(where: { $0.label == label }) {
-                                let target = CollectionInsightsAggregator.focusFilter(forStorageFormat: match.format)
-                                dispatchFocusFilter(title: target.title, filter: target.filter)
-                            }
-                        }
-                }
-            }
-            .frame(height: max(56, CGFloat(max(1, items.count)) * 34 + 16))
-            .frame(minHeight: 220, alignment: .top)
-            .accessibilityChartDescriptor(
-                SKBarChartAXDescriptor(
-                    title: String(localized: "Storage by format"),
-                    summary: String(localized: "Total library size \(totalText)\(freeText)."),
-                    categoryAxisTitle: String(localized: "Format"),
-                    valueAxisTitle: String(localized: "Size (GB)"),
-                    valueUnitSuffix: " GB",
-                    points: items.map { ($0.label, $0.gigabytes) }
-                )
-            )
+            .frame(height: reservedHeight, alignment: .top)
         }
     }
 
     // MARK: - Card 6: Top Artists (By plays / By tracks toggle, top 10)
 
-    private var topArtistsCard: some View {
+    private func topArtistsCard(chartTurn: Int) -> some View {
         let items = artistSortMode == .byPlays ? snapshot.topArtistsByPlays : snapshot.topArtistsByTracks
-        let maxVal = max(1.0, Double(items.map { artistSortMode == .byPlays ? $0.playCount : $0.trackCount }.max() ?? 1))
+        let reservedHeight = max(220, max(120, CGFloat(max(1, items.count)) * 28 + 16))
         return insightCard(
             title: String(localized: "Top Artists"),
             subtitle: String(localized: "Top \(items.count) in library"),
@@ -1333,63 +1127,23 @@ public struct CollectionInsightsView: View {
                         }
                     }
                     .segmentsOrMenu()
+                    .measuredOnce()
                     .accessibilityLabel("Sort top artists")
                 }
             }
         ) {
-            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
-                let value = artistSortMode == .byPlays ? bucket.playCount : bucket.trackCount
-                BarMark(
-                    x: .value(artistSortMode == .byPlays ? "Plays" : "Tracks", value),
-                    y: .value("Artist", bucket.artist),
-                    height: .fixed(20)
-                )
-                .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index / 2 + 1)))
-                .cornerRadius(SKTokens.artworkRadius)
-                .annotation(position: .trailing, alignment: .leading, spacing: 4) {
-                    Text("\(value)")
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                        .monospacedDigit()
+            LaterSection(turn: chartTurn, fills: true) {
+                TopArtistsInsightChartView(
+                    items: items,
+                    sortMode: artistSortMode,
+                    palette: palette,
+                    textSize: textSize
+                ) { artistName in
+                    openArtistDrillDown(artistName)
                 }
+                .equatable()
             }
-            .chartXScale(domain: 0...(maxVal * 1.18))
-            .chartYScale(range: .plotDimension(padding: 6))
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(preset: .extended, position: .leading, values: items.map(\.artist)) { _ in
-                    AxisValueLabel(collisionResolution: .disabled)
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.ink)
-                }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geo in
-                    Rectangle()
-                        .fill(Color.clear)
-                        .contentShape(Rectangle())
-                        .onTapGesture { location in
-                            guard let plotFrame = proxy.plotFrame else { return }
-                            let origin = geo[plotFrame].origin
-                            let yPos = location.y - origin.y
-                            if let artistName: String = proxy.value(atY: yPos) {
-                                openArtistDrillDown(artistName)
-                            }
-                        }
-                }
-            }
-            .frame(height: max(120, CGFloat(max(1, items.count)) * 28 + 16))
-            .frame(minHeight: 220, alignment: .top)
-            .accessibilityChartDescriptor(
-                SKBarChartAXDescriptor(
-                    title: artistSortMode == .byPlays ? String(localized: "Top artists by plays") : String(localized: "Top artists by tracks"),
-                    summary: items.first.map { String(localized: "Top artist: \($0.artist).") } ?? String(localized: "No artists."),
-                    categoryAxisTitle: String(localized: "Artist"),
-                    valueAxisTitle: artistSortMode == .byPlays ? String(localized: "Plays") : String(localized: "Tracks"),
-                    valueUnitSuffix: artistSortMode == .byPlays ? String(localized: " plays") : String(localized: " tracks"),
-                    points: items.map { ($0.artist, Double(artistSortMode == .byPlays ? $0.playCount : $0.trackCount)) }
-                )
-            )
+            .frame(height: reservedHeight, alignment: .top)
         }
     }
 
@@ -1508,7 +1262,7 @@ public struct CollectionInsightsView: View {
         }
     }
 
-    private func triggerRecompute() {
+    private func triggerRecompute(refreshSubcards: Bool = true) {
         computeTask?.cancel()
         isComputing = true
         let tracks = appState.allTracks
@@ -1528,8 +1282,442 @@ public struct CollectionInsightsView: View {
                 self.hasComputed = true
                 self.isComputing = false
             }
-            await state.refreshMasteringAtlas()
-            await state.refreshHeardInFullSessions()
+            if refreshSubcards {
+                await state.refreshMasteringAtlas()
+                await state.refreshHeardInFullSessions()
+            }
         }
+    }
+}
+
+// MARK: - Equatable Chart Subviews (Isolate Swift Charts from unrelated AppState publishes)
+
+private struct FormatInsightChartView: View, Equatable {
+    let items: [FormatInsightBucket]
+    let palette: SKTokens.Palette
+    let textSize: SKTextSize
+    let onSelectFormat: (AudioFormat) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.items == rhs.items && lhs.palette == rhs.palette && lhs.textSize == rhs.textSize
+    }
+
+    var body: some View {
+        let maxVal = max(1.0, Double(items.map(\.trackCount).max() ?? 1))
+        Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+            BarMark(
+                x: .value("Tracks", bucket.trackCount),
+                y: .value("Format", bucket.label),
+                height: .fixed(22)
+            )
+            .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
+            .cornerRadius(SKTokens.artworkRadius)
+            .annotation(position: .trailing, alignment: .leading, spacing: 4) {
+                Text("\(bucket.trackCount)")
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .monospacedDigit()
+            }
+        }
+        .chartXScale(domain: 0...(maxVal * 1.18))
+        .chartYScale(range: .plotDimension(padding: 8))
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(preset: .extended, position: .leading, values: items.map(\.label)) { _ in
+                AxisValueLabel(collisionResolution: .disabled)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.ink)
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let plotFrame = proxy.plotFrame else { return }
+                        let origin = geo[plotFrame].origin
+                        let yPos = location.y - origin.y
+                        if let label: String = proxy.value(atY: yPos),
+                           let match = items.first(where: { $0.label == label }) {
+                            onSelectFormat(match.format)
+                        }
+                    }
+            }
+        }
+        .frame(height: max(56, CGFloat(max(1, items.count)) * 34 + 16))
+        .frame(minHeight: 220, alignment: .top)
+        .accessibilityChartDescriptor(
+            SKBarChartAXDescriptor(
+                title: String(localized: "Format distribution"),
+                summary: items.first.map { String(localized: "Top format: \($0.label) with \(countText($0.trackCount, "track")).") } ?? String(localized: "No tracks."),
+                categoryAxisTitle: String(localized: "Format"),
+                valueAxisTitle: String(localized: "Tracks"),
+                valueUnitSuffix: String(localized: " tracks"),
+                points: items.map { ($0.label, Double($0.trackCount)) }
+            )
+        )
+    }
+}
+
+private struct ResolutionInsightChartView: View, Equatable {
+    let items: [ResolutionInsightBucket]
+    let palette: SKTokens.Palette
+    let textSize: SKTextSize
+    let onSelectResolution: (ResolutionBucketKind) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.items == rhs.items && lhs.palette == rhs.palette && lhs.textSize == rhs.textSize
+    }
+
+    var body: some View {
+        let peakBucket = items.max(by: { $0.trackCount < $1.trackCount })
+        Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+            let isPeak = bucket.kind == peakBucket?.kind && bucket.trackCount > 0
+            BarMark(
+                x: .value("Resolution", bucket.kind.displayLabel),
+                y: .value("Tracks", bucket.trackCount),
+                width: .fixed(28)
+            )
+            .foregroundStyle(isPeak ? palette.accent : palette.chartStep(min(4, index)))
+            .cornerRadius(SKTokens.artworkRadius)
+            .annotation(position: .top, alignment: .center, spacing: 4) {
+                if bucket.trackCount > 0 {
+                    Text("\(bucket.trackCount)")
+                        .font(SKTokens.monoCaption(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .monospacedDigit()
+                }
+            }
+        }
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks { _ in
+                AxisValueLabel()
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.ink)
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let plotFrame = proxy.plotFrame else { return }
+                        let origin = geo[plotFrame].origin
+                        let xPos = location.x - origin.x
+                        if let label: String = proxy.value(atX: xPos),
+                           let kind = ResolutionBucketKind.allCases.first(where: { $0.displayLabel == label }) {
+                            onSelectResolution(kind)
+                        }
+                    }
+            }
+        }
+        .frame(height: 220)
+        .accessibilityChartDescriptor(
+            SKBarChartAXDescriptor(
+                title: String(localized: "Resolution breakdown"),
+                summary: peakBucket.map { String(localized: "Most common resolution: \($0.kind.displayLabel) with \(countText($0.trackCount, "track")).") } ?? String(localized: "No tracks."),
+                categoryAxisTitle: String(localized: "sound.resolution", defaultValue: "Resolution"),
+                valueAxisTitle: String(localized: "Tracks"),
+                valueUnitSuffix: String(localized: " tracks"),
+                points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
+            )
+        )
+    }
+}
+
+private struct DynamicRangeInsightChartView: View, Equatable {
+    let items: [DynamicRangeInsightBucket]
+    let measuredDRTrackCount: Int
+    let palette: SKTokens.Palette
+    let textSize: SKTextSize
+    let onSelectDR: (DynamicRangeBucketKind) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.items == rhs.items
+            && lhs.measuredDRTrackCount == rhs.measuredDRTrackCount
+            && lhs.palette == rhs.palette
+            && lhs.textSize == rhs.textSize
+    }
+
+    var body: some View {
+        Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+            BarMark(
+                x: .value("DR Bucket", bucket.kind.displayLabel),
+                y: .value("Tracks", bucket.trackCount),
+                width: .fixed(28)
+            )
+            .foregroundStyle(
+                bucket.kind.isCaution
+                    ? SKTokens.cautionColor
+                    : (bucket.kind == .drHigh ? palette.chartStep(0) : palette.chartStep(min(4, index + 1)))
+            )
+            .cornerRadius(SKTokens.artworkRadius)
+            .annotation(position: .top, alignment: .center, spacing: 4) {
+                if bucket.trackCount > 0 {
+                    HStack(spacing: 2) {
+                        if bucket.kind.isCaution {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.caption2)
+                        }
+                        Text("\(bucket.trackCount)")
+                    }
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(bucket.kind.isCaution ? palette.cautionTextColor : palette.secondaryInk)
+                    .monospacedDigit()
+                }
+            }
+        }
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks { _ in
+                AxisValueLabel()
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.ink)
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let plotFrame = proxy.plotFrame else { return }
+                        let origin = geo[plotFrame].origin
+                        let xPos = location.x - origin.x
+                        if let label: String = proxy.value(atX: xPos),
+                           let kind = DynamicRangeBucketKind(rawValue: label) {
+                            onSelectDR(kind)
+                        }
+                    }
+            }
+        }
+        .frame(height: 220)
+        .accessibilityChartDescriptor(
+            SKBarChartAXDescriptor(
+                title: String(localized: "Dynamic Range histogram"),
+                summary: String(localized: "Dynamic range distribution across \(measuredDRTrackCount) measured tracks."),
+                categoryAxisTitle: String(localized: "DR Bucket"),
+                valueAxisTitle: String(localized: "Tracks"),
+                valueUnitSuffix: String(localized: " tracks"),
+                points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
+            )
+        )
+    }
+}
+
+private struct SpectralIntegrityChartView: View, Equatable {
+    let segments: [IntegrityInsightSegment]
+    let totalTrackCount: Int
+    let suspectCount: Int
+    let palette: SKTokens.Palette
+    let onSelectKind: (IntegritySegmentKind) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.segments == rhs.segments
+            && lhs.totalTrackCount == rhs.totalTrackCount
+            && lhs.suspectCount == rhs.suspectCount
+            && lhs.palette == rhs.palette
+    }
+
+    static func color(for kind: IntegritySegmentKind, palette: SKTokens.Palette) -> Color {
+        switch kind {
+        case .verifiedHiRes: return palette.chartStep(0)
+        case .verifiedLossless: return palette.chartStep(1)
+        case .lossy: return palette.chartStep(3)
+        case .suspect: return SKTokens.cautionColor
+        case .inconclusive: return palette.chartStep(2)
+        case .unscanned: return palette.chartStep(4)
+        }
+    }
+
+    var body: some View {
+        Chart(segments) { seg in
+            BarMark(
+                xStart: .value("Start", seg.rangeStart),
+                xEnd: .value("End", seg.rangeEnd),
+                y: .value("Category", "Integrity")
+            )
+            .foregroundStyle(Self.color(for: seg.kind, palette: palette))
+        }
+        .chartXScale(domain: 0...100)
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let plotFrame = proxy.plotFrame else { return }
+                        let origin = geo[plotFrame].origin
+                        let xPos = location.x - origin.x
+                        if let pct: Double = proxy.value(atX: xPos),
+                           let hit = segments.first(where: { pct >= $0.rangeStart && pct <= $0.rangeEnd }) {
+                            onSelectKind(hit.kind)
+                        }
+                    }
+            }
+        }
+        .frame(height: 36)
+        .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+        .accessibilityChartDescriptor(
+            SKBarChartAXDescriptor(
+                title: String(localized: "Spectral integrity breakdown"),
+                summary: String(localized: "\(countText(suspectCount, "suspect file")) out of \(totalTrackCount) tracks."),
+                categoryAxisTitle: String(localized: "Verdict"),
+                valueAxisTitle: String(localized: "Tracks"),
+                valueUnitSuffix: String(localized: " tracks"),
+                points: segments.map { ($0.kind.displayLabel, Double($0.trackCount)) }
+            )
+        )
+    }
+}
+
+private struct StorageInsightChartView: View, Equatable {
+    let items: [FormatInsightBucket]
+    let totalText: String
+    let freeText: String
+    let palette: SKTokens.Palette
+    let textSize: SKTextSize
+    let onSelectFormat: (AudioFormat) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.items == rhs.items
+            && lhs.totalText == rhs.totalText
+            && lhs.freeText == rhs.freeText
+            && lhs.palette == rhs.palette
+            && lhs.textSize == rhs.textSize
+    }
+
+    var body: some View {
+        let maxGB = max(0.1, items.map(\.gigabytes).max() ?? 0.1)
+        Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+            BarMark(
+                x: .value("GB", bucket.gigabytes),
+                y: .value("Format", bucket.label),
+                height: .fixed(22)
+            )
+            .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index)))
+            .cornerRadius(SKTokens.artworkRadius)
+            .annotation(position: .trailing, alignment: .leading, spacing: 4) {
+                Text(shownNumber("%.1f GB", bucket.gigabytes))
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .monospacedDigit()
+            }
+        }
+        .chartXScale(domain: 0...(maxGB * 1.18))
+        .chartYScale(range: .plotDimension(padding: 8))
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(preset: .extended, position: .leading, values: items.map(\.label)) { _ in
+                AxisValueLabel(collisionResolution: .disabled)
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.ink)
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let plotFrame = proxy.plotFrame else { return }
+                        let origin = geo[plotFrame].origin
+                        let yPos = location.y - origin.y
+                        if let label: String = proxy.value(atY: yPos),
+                           let match = items.first(where: { $0.label == label }) {
+                            onSelectFormat(match.format)
+                        }
+                    }
+            }
+        }
+        .frame(height: max(56, CGFloat(max(1, items.count)) * 34 + 16))
+        .frame(minHeight: 220, alignment: .top)
+        .accessibilityChartDescriptor(
+            SKBarChartAXDescriptor(
+                title: String(localized: "Storage by format"),
+                summary: String(localized: "Total library size \(totalText)\(freeText)."),
+                categoryAxisTitle: String(localized: "Format"),
+                valueAxisTitle: String(localized: "Size (GB)"),
+                valueUnitSuffix: " GB",
+                points: items.map { ($0.label, $0.gigabytes) }
+            )
+        )
+    }
+}
+
+private struct TopArtistsInsightChartView: View, Equatable {
+    let items: [TopArtistInsightBucket]
+    let sortMode: TopArtistSortMode
+    let palette: SKTokens.Palette
+    let textSize: SKTextSize
+    let onSelectArtist: (String) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.items == rhs.items
+            && lhs.sortMode == rhs.sortMode
+            && lhs.palette == rhs.palette
+            && lhs.textSize == rhs.textSize
+    }
+
+    var body: some View {
+        let maxVal = max(1.0, Double(items.map { sortMode == .byPlays ? $0.playCount : $0.trackCount }.max() ?? 1))
+        Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+            let value = sortMode == .byPlays ? bucket.playCount : bucket.trackCount
+            BarMark(
+                x: .value(sortMode == .byPlays ? "Plays" : "Tracks", value),
+                y: .value("Artist", bucket.artist),
+                height: .fixed(20)
+            )
+            .foregroundStyle(index == 0 ? palette.accent : palette.chartStep(min(4, index / 2 + 1)))
+            .cornerRadius(SKTokens.artworkRadius)
+            .annotation(position: .trailing, alignment: .leading, spacing: 4) {
+                Text("\(value)")
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .monospacedDigit()
+            }
+        }
+        .chartXScale(domain: 0...(maxVal * 1.18))
+        .chartYScale(range: .plotDimension(padding: 6))
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(preset: .extended, position: .leading, values: items.map(\.artist)) { _ in
+                AxisValueLabel(collisionResolution: .disabled)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.ink)
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let plotFrame = proxy.plotFrame else { return }
+                        let origin = geo[plotFrame].origin
+                        let yPos = location.y - origin.y
+                        if let artistName: String = proxy.value(atY: yPos) {
+                            onSelectArtist(artistName)
+                        }
+                    }
+            }
+        }
+        .frame(height: max(120, CGFloat(max(1, items.count)) * 28 + 16))
+        .frame(minHeight: 220, alignment: .top)
+        .accessibilityChartDescriptor(
+            SKBarChartAXDescriptor(
+                title: sortMode == .byPlays ? String(localized: "Top artists by plays") : String(localized: "Top artists by tracks"),
+                summary: items.first.map { String(localized: "Top artist: \($0.artist).") } ?? String(localized: "No artists."),
+                categoryAxisTitle: String(localized: "Artist"),
+                valueAxisTitle: sortMode == .byPlays ? String(localized: "Plays") : String(localized: "Tracks"),
+                valueUnitSuffix: sortMode == .byPlays ? String(localized: " plays") : String(localized: " tracks"),
+                points: items.map { ($0.artist, Double(sortMode == .byPlays ? $0.playCount : $0.trackCount)) }
+            )
+        )
     }
 }

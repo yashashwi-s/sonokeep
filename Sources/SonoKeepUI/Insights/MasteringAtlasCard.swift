@@ -40,17 +40,18 @@ public struct MasteringAtlasCard: View {
 
     public var body: some View {
         let px = contrast == .increased ? 1.0 : (1.0 / max(1.0, displayScale))
+        let plotted = plottedPoints
         VStack(alignment: .leading, spacing: 10) {
-            headerRow
+            headerRow(plottedEmpty: plotted.isEmpty)
 
             Rectangle()
                 .fill(surface.hairline)
                 .frame(height: px)
 
-            if plottedPoints.isEmpty {
+            if plotted.isEmpty {
                 emptyState
             } else {
-                atlasPlot(px: px)
+                atlasPlot(px: px, plotted: plotted)
                     .frame(height: 210)
                     .accessibilityChartDescriptor(atlasAXDescriptor)
                 footerLegend
@@ -67,7 +68,7 @@ public struct MasteringAtlasCard: View {
         }
     }
 
-    private var headerRow: some View {
+    private func headerRow(plottedEmpty: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("MASTERING ATLAS · DYNAMIC RANGE BY RELEASE YEAR")
@@ -101,7 +102,7 @@ public struct MasteringAtlasCard: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
-            } else if summary.shouldOfferMeasurement || (plottedPoints.isEmpty && summary.missingTrackCount > 0) {
+            } else if summary.shouldOfferMeasurement || (plottedEmpty && summary.missingTrackCount > 0) {
                 let measureLabel = summary.missingTrackCount == 1
                     ? String(localized: "Measure Missing (1 track)")
                     : String(localized: "Measure Missing (\(summary.missingTrackCount) tracks)")
@@ -123,7 +124,7 @@ public struct MasteringAtlasCard: View {
         }
     }
 
-    private func atlasPlot(px: CGFloat) -> some View {
+    private func atlasPlot(px: CGFloat, plotted: [MasteringAtlasAlbumPoint]) -> some View {
         let bands = summary.yearBands
         let span = summary.yearSpan ?? (1970...2025)
         let minYear = Double(span.lowerBound)
@@ -149,12 +150,13 @@ public struct MasteringAtlasCard: View {
 
             ZStack {
                 MasteringAtlasScatterCanvas(
-                    plottedPoints: plottedPoints,
+                    plottedPoints: plotted,
                     bands: bands,
                     span: span,
                     surface: surface,
                     px: px
                 )
+                .equatable()
 
                 if let hit = hoveredPoint, let year = hit.year {
                     let hx = xPos(year)
@@ -189,13 +191,13 @@ public struct MasteringAtlasCard: View {
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let loc):
-                    hoveredPoint = nearestPoint(to: loc, xPos: xPos, yPos: yPos)
+                    hoveredPoint = nearestPoint(to: loc, in: plotted, xPos: xPos, yPos: yPos)
                 case .ended:
                     hoveredPoint = nil
                 }
             }
             .onTapGesture { loc in
-                if let hit = nearestPoint(to: loc, xPos: xPos, yPos: yPos) {
+                if let hit = nearestPoint(to: loc, in: plotted, xPos: xPos, yPos: yPos) {
                     if let onSelectAlbum {
                         onSelectAlbum(hit)
                     } else {
@@ -209,12 +211,13 @@ public struct MasteringAtlasCard: View {
 
     private func nearestPoint(
         to location: CGPoint,
+        in points: [MasteringAtlasAlbumPoint],
         xPos: (Int) -> CGFloat,
         yPos: (Double) -> CGFloat
     ) -> MasteringAtlasAlbumPoint? {
         var best: MasteringAtlasAlbumPoint?
         var bestDist: CGFloat = 18.0
-        for pt in plottedPoints {
+        for pt in points {
             guard let yr = pt.year else { continue }
             let dx = xPos(yr) - location.x
             let dy = yPos(pt.medianDR) - location.y
@@ -368,17 +371,27 @@ private struct MasteringAtlasScatterCanvas: View, Equatable {
                 context.fill(iqr, with: .color(surface.tolerance.opacity(0.18)))
             }
 
-            // 2. Album scatter dots (2 pt crisp ink dots)
+            // 2. Album scatter dots (2 pt crisp ink dots, batched into 2 paths)
+            var normalDots = Path()
+            var compressedDots = Path()
+            let r: CGFloat = 1.5
+            let d: CGFloat = r * 2
             for pt in plottedPoints {
                 guard let year = pt.year else { continue }
                 let x = xPos(year)
                 let y = yPos(pt.medianDR)
-                let r: CGFloat = 1.5
-                let dotColor = pt.medianDR <= 6.0 ? surface.editionB : surface.primaryInk
-                context.fill(
-                    Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                    with: .color(dotColor.opacity(0.72))
-                )
+                let rect = CGRect(x: x - r, y: y - r, width: d, height: d)
+                if pt.medianDR <= 6.0 {
+                    compressedDots.addEllipse(in: rect)
+                } else {
+                    normalDots.addEllipse(in: rect)
+                }
+            }
+            if !normalDots.isEmpty {
+                context.fill(normalDots, with: .color(surface.primaryInk.opacity(0.72)))
+            }
+            if !compressedDots.isEmpty {
+                context.fill(compressedDots, with: .color(surface.editionB.opacity(0.72)))
             }
 
             // 3. Per-year median hairline (piecewise linear, strictly honest statistics)
