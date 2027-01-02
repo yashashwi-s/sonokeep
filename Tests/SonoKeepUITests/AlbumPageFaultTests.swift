@@ -266,6 +266,51 @@ final class AlbumPageFaultTests: XCTestCase {
         XCTAssertTrue(isOpen)
     }
 
+    /// Building the Albums page for 4,000 songs must run off the main thread so clicks never stall, while keeping exact album order and types.
+    func testAlbumGridBuildRunsOffMainThreadAndMatchesReference() async throws {
+        let songs = (0..<4_200).map { i in
+            let albumIdx = i / 12
+            let artistIdx = albumIdx / 5
+            let suffix = (albumIdx % 7 == 0) ? " (Live)" : (albumIdx % 11 == 0 ? " (Deluxe Edition)" : "")
+            return song(
+                (i % 12) + 1,
+                album: String(format: "Album %04d%@", albumIdx, suffix),
+                artist: String(format: "Artist %03d", artistIdx),
+                year: 1980 + (albumIdx % 40)
+            )
+        }
+        let state = try await library(songs, threshold: 10_000)
+        await state.finishMakingLists()
+        XCTAssertFalse(state.shouldUseSQLiteAlbumSummaries)
+
+        let model = AlbumGridViewModel()
+        model.setCollapseEditions(true)
+        let lock = NSLock()
+        var running = true
+        var maxStallMs = 0.0
+        let doneSem = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            defer { doneSem.signal() }
+            while lock.withLock({ running }) {
+                let t0 = CFAbsoluteTimeGetCurrent()
+                let ping = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { ping.signal() }
+                ping.wait()
+                let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1_000.0
+                lock.withLock { maxStallMs = max(maxStallMs, ms) }
+                usleep(2_000)
+            }
+        }
+        await model.loadNow(appState: state, query: AlbumGridQueryState(sortOption: .artist))
+        lock.withLock { running = false }
+        _ = doneSem.wait(timeout: .now() + .seconds(2))
+
+        XCTAssertEqual(model.albums.count, 350)
+        XCTAssertEqual(model.albums.map(\.album), LibraryDatabase.buildAlbums(from: state.displayedTracks).map(\.album))
+        XCTAssertTrue(model.presentTypeCounts.contains { $0.type == .live && $0.count > 0 })
+        XCTAssertLessThan(maxStallMs, 50.0, "AlbumGridViewModel.loadNow stalled main thread for \(maxStallMs) ms")
+    }
+
     /// Above 5,000 songs, albums on a drive that is away were missing, and with all music there the page said "No Albums".
     func testGoToAlbumFindsAnAlbumOnADriveThatIsAway() async throws {
         let songs = [song(1, album: "Here", artist: "Artist"), song(2, album: "Away", artist: "Artist", isOffline: true),
