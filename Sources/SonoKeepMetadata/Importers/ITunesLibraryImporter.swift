@@ -289,8 +289,8 @@ public enum ITunesLibraryImporter {
             movementNumber: d["Movement Number"] as? Int,
             movementTotal: d["Movement Count"] as? Int,
             rating: rating,
-            playCount: (d["Play Count"] as? Int) ?? 0,
-            skipCount: (d["Skip Count"] as? Int) ?? 0,
+            playCount: TagParseHelpers.believableCount(d["Play Count"] as? Int) ?? 0,
+            skipCount: TagParseHelpers.believableCount(d["Skip Count"] as? Int) ?? 0,
             lastPlayed: d["Play Date UTC"] as? Date,
             isLoved: (d["Loved"] as? Bool) == true || (d["Favorited"] as? Bool) == true
         )

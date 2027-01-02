@@ -288,4 +288,15 @@ final class LibraryImportSafetyTests: XCTestCase {
         ], mapping: [(from: "/Volumes/Music", to: "/Volumes/Music SSD")])
         XCTAssertEqual(library.tracks.map(\.filePath), ["/Volumes/Music SSD/A.mp3", "/Volumes/Music2/B.mp3"])
     }
+
+    func testPlayCountsNoSongCanHaveAreLeftOut() throws {
+        let library = try readLibrary([
+            ["Name": "Song 1", "Play Count": 2_967_994_880, "Skip Count": 3, "Location": "file:///C:/Music/1.mp3"],
+            ["Name": "Song 2", "Play Count": 27, "Skip Count": 2_967_994_880, "Location": "file:///C:/Music/2.mp3"],
+            ["Name": "Song 3", "Play Count": -4, "Skip Count": -1, "Location": "file:///C:/Music/3.mp3"]
+        ])
+        let tracks = library.tracks.sorted { $0.title < $1.title }
+        XCTAssertEqual(tracks.map(\.playCount), [0, 27, 0])
+        XCTAssertEqual(tracks.map(\.skipCount), [3, 0, 0])
+    }
 }
