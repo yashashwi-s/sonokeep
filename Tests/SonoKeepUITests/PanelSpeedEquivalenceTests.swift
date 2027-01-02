@@ -429,6 +429,23 @@ final class PanelSpeedEquivalenceTests: XCTestCase {
         XCTAssertTrue(withCurrent.contains { $0.id == "act-reveal-current" })
     }
 
+    func testCommandPaletteLocalizedCacheInvalidatesOnLanguageChange() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let english = CommandPaletteView.candidateItemsForTesting(in: state)
+        let englishViewCategory = try XCTUnwrap(english.first(where: { $0.id == "view-devices" })?.category)
+        XCTAssertEqual(englishViewCategory, String(localized: "View"))
+
+        try await OtherLanguage.show("de") {
+            let german = CommandPaletteView.candidateItemsForTesting(in: state)
+            let germanViewCategory = try XCTUnwrap(german.first(where: { $0.id == "view-devices" })?.category)
+            XCTAssertEqual(germanViewCategory, String(localized: "View"))
+            XCTAssertNotEqual(germanViewCategory, englishViewCategory, "Localized cache must refresh when Bundle.main language changes")
+        }
+
+        let restored = CommandPaletteView.candidateItemsForTesting(in: state)
+        XCTAssertEqual(restored.first(where: { $0.id == "view-devices" })?.category, englishViewCategory)
+    }
+
     func testCommandPaletteDeferredLoadAcceptsTypingAndExecutesCommand() async throws {
         let songs = MacRobot.songs(10)
         let robot = try await MacRobot(tracks: songs) { $0.destination = .allTracks }

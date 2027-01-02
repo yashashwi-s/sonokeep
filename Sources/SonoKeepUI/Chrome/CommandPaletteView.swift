@@ -54,16 +54,17 @@ public struct CommandPaletteView: View {
 
     @MainActor
     private struct LocalizedPaletteStrings {
-        static var cachedLocaleID: String = ""
+        static var cachedKey: String = ""
         static var cached: LocalizedPaletteStrings?
 
         static func current() -> LocalizedPaletteStrings {
-            let localeID = Locale.current.identifier
-            if cachedLocaleID == localeID, let cached {
+            let probe = String(localized: "View")
+            let key = "\(Locale.current.identifier)|\(ObjectIdentifier(type(of: Bundle.main)))|\(probe)"
+            if cachedKey == key, let cached {
                 return cached
             }
             let built = LocalizedPaletteStrings()
-            cachedLocaleID = localeID
+            cachedKey = key
             cached = built
             return built
         }
