@@ -1665,7 +1665,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             // The sleep timer stopped the music between two songs. Nothing is left of the one that was heard.
             Task { @MainActor in
                 if nextTrackCandidate() != nil {
-                    await handleStreamCompleted()
+                    await handleStreamCompleted(pauseMarkBeforeAdvance: pauseIntentCount, askedByListener: true)
                     // Between two sides an Album Session waits for Play, and that was just pressed.
                     if albumSessionController.pendingSideBreakLabel != nil {
                         albumSessionController.resumeAfterSideBreak(playback: self)
@@ -5478,7 +5478,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         await handleStreamCompleted(pauseMarkBeforeAdvance: pauseIntentCount)
     }
 
-    private func handleStreamCompleted(pauseMarkBeforeAdvance: UInt64) async {
+    /// - Parameter askedByListener: Play was pressed after a song that had been the last one. The sound of another app that
+    ///   began in the silence does not hold up the next song then.
+    private func handleStreamCompleted(pauseMarkBeforeAdvance: UInt64, askedByListener: Bool = false) async {
         let generation = playbackGeneration
         // What the end of the music writes comes after the save that its silence began.
         defer {
@@ -5580,7 +5582,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 }
                 let shouldPauseForSideBreak = (pendingSideBreakLabel != nil)
                 let pausedAtSeam = (self.pauseIntentCount != pauseMarkBeforeAdvance)
-                let interruptedAtSeam = self.engine.isInterrupted
+                let interruptedAtSeam = !askedByListener && self.engine.isInterrupted
                 let shouldStartPaused = shouldPauseForSideBreak || pausedAtSeam || interruptedAtSeam
                 let preserveInterruption = interruptedAtSeam && !pausedAtSeam && !shouldPauseForSideBreak
                 if preserveInterruption {
