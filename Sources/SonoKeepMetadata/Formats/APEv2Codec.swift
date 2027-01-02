@@ -581,10 +581,8 @@ public enum APEv2Codec {
                 if let n { track.discNumber = n }
                 if let t { track.discTotal = t }
             case "YEAR", "DATE":
-                if let y = TagParseHelpers.parseYear(from: first) {
-                    track.releaseDate = first
-                    track.year = y
-                }
+                track.releaseDate = first
+                if let y = TagParseHelpers.parseYear(from: first) { track.year = y }
             case "ORIGINALYEAR":
                 if let y = TagParseHelpers.parseYear(from: first) { track.originalYear = y }
             case "COMMENT": track.comment = first

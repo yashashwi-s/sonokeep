@@ -359,10 +359,8 @@ public enum RIFFAndDSDCodec {
                 case "IPRD": if track.album.isEmpty { track.album = text }
                 case "IGNR": if track.genres.isEmpty { track.genres = TagParseHelpers.splitMultiValues(text) }
                 case "ICRD":
-                    if let y = TagParseHelpers.parseYear(from: text) {
-                        if track.releaseDate == nil { track.releaseDate = text }
-                        if track.year == nil { track.year = y }
-                    }
+                    if track.releaseDate == nil { track.releaseDate = text }
+                    if track.year == nil { track.year = TagParseHelpers.parseYear(from: text) }
                 case "ICMT": if track.comment == nil { track.comment = text }
                 case "ICOP": if track.copyright == nil { track.copyright = text }
                 case "ITRK", "IPRT":
@@ -1517,10 +1515,8 @@ public enum RIFFAndDSDCodec {
         case "WM/COMPOSER": TagParseHelpers.appendUnique(TagParseHelpers.splitMultiValues(strVal), to: &track.composers)
         case "WM/CONDUCTOR": TagParseHelpers.appendUnique(TagParseHelpers.splitMultiValues(strVal), to: &track.conductors)
         case "WM/YEAR":
-            if let y = TagParseHelpers.parseYear(from: strVal) {
-                track.releaseDate = strVal
-                track.year = y
-            }
+            track.releaseDate = strVal
+            if let y = TagParseHelpers.parseYear(from: strVal) { track.year = y }
         case "WM/TRACKNUMBER":
             let (n, t) = TagParseHelpers.parseTrackPair(strVal)
             if let n { track.trackNumber = n }

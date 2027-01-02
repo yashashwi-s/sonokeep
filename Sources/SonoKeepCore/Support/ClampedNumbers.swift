@@ -48,8 +48,8 @@ public extension Track {
 
         replayGainTrackDb = within(-60...60, replayGainTrackDb)
         replayGainAlbumDb = within(-60...60, replayGainAlbumDb)
-        replayGainTrackPeak = replayGainTrackPeak.flatMap { $0 > 0 && $0 <= 16 ? $0 : nil }
-        replayGainAlbumPeak = replayGainAlbumPeak.flatMap { $0 > 0 && $0 <= 16 ? $0 : nil }
+        replayGainTrackPeak = within(0...16, replayGainTrackPeak)
+        replayGainAlbumPeak = within(0...16, replayGainAlbumPeak)
 
         rating = min(100, max(0, rating))
         playCount = min(Int(Int32.max), max(0, playCount))
@@ -61,11 +61,11 @@ public extension Track {
         originalYear = originalYear.flatMap { (1000...2100).contains($0) ? $0 : nil }
         bpm = bpm.flatMap { (1...999).contains($0) ? $0 : nil }
         dynamicRangeDR = optional(dynamicRangeDR, upTo: 1_000)
-        trackNumber = trackNumber.flatMap { (1...9_999).contains($0) ? $0 : nil }
+        trackNumber = optional(trackNumber, upTo: 9_999)
         trackTotal = trackTotal.flatMap { (1...9_999).contains($0) ? $0 : nil }
-        discNumber = discNumber.flatMap { (1...999).contains($0) ? $0 : nil }
+        discNumber = optional(discNumber, upTo: 999)
         discTotal = discTotal.flatMap { (1...999).contains($0) ? $0 : nil }
-        movementNumber = movementNumber.flatMap { (1...999).contains($0) ? $0 : nil }
+        movementNumber = optional(movementNumber, upTo: 999)
         movementTotal = movementTotal.flatMap { (1...999).contains($0) ? $0 : nil }
     }
 }

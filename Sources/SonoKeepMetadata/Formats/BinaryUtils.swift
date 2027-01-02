@@ -321,41 +321,38 @@ internal enum TagParseHelpers {
 
     static func parseTrackPair(_ raw: String) -> (Int?, Int?) {
         let (n, total) = parsePair(raw)
-        return (believableTrackNumber(n), believableTrackNumber(total))
+        let first = isZeroth(n, of: total) ? 0 : believableTrackNumber(n)
+        return (first, believableTrackNumber(total))
     }
 
     static func parseDiscOrMovementPair(_ raw: String) -> (Int?, Int?) {
         let (n, total) = parsePair(raw)
-        return (believableDiscOrMovementNumber(n), believableDiscOrMovementNumber(total))
+        let first = isZeroth(n, of: total) ? 0 : believableDiscOrMovementNumber(n)
+        return (first, believableDiscOrMovementNumber(total))
     }
 
-    /// True for track/disc values with text but no number the app can show, such as vinyl-style "A1".
+    /// A song hidden before the first one on a disc is ripped as track 0. "0/0" only means that nobody filled it in.
+    private static func isZeroth(_ n: Int?, of total: Int?) -> Bool { n == 0 && total != 0 }
+
+    /// True for track/disc values with text but no number the app can show, such as vinyl-style "A1" or "50000".
     static func isUnreadableNumber(_ raw: String) -> Bool {
-        let (number, total) = parsePair(raw)
+        let (number, total) = parseTrackPair(raw)
         return number == nil && total == nil
             && !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Parses a believable four-digit year (1000...2100) from a year or date string such as "1685", "1999-05-14",
-    /// or "20240512". Rejects non-date digit runs like "2999999" and impossible years like "0000" or "2999".
+    /// The year (1000...2100) at the start of "1685", "1999-05-14", "199905", "20240512" or "20240512T1200", or nil.
+    /// Other runs of digits, such as "2999999", are not dates.
     static func parseYear(from raw: String) -> Int? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bytes = Array(trimmed.utf8)
-        guard bytes.count >= 4, bytes[0...3].allSatisfy({ (0x30...0x39).contains($0) }) else { return nil }
-        if bytes.count >= 5 && (0x30...0x39).contains(bytes[4]) {
-            guard bytes.count == 8,
-                  bytes[4...7].allSatisfy({ (0x30...0x39).contains($0) }),
-                  let month = Int(String(bytes: bytes[4...5], encoding: .ascii) ?? ""),
-                  let day = Int(String(bytes: bytes[6...7], encoding: .ascii) ?? ""),
-                  (1...12).contains(month), (1...31).contains(day) else {
-                return nil
-            }
-        }
-        guard let y = Int(String(bytes: bytes[0...3], encoding: .ascii) ?? ""),
-              (1000...2100).contains(y) else {
-            return nil
-        }
-        return y
+        let digits = raw.trimmingCharacters(in: .whitespacesAndNewlines).utf8.prefix { (0x30...0x39).contains($0) }
+            .map { Int($0) - 0x30 }
+        guard [4, 6, 8, 12, 14].contains(digits.count) else { return nil }
+        let year = digits[0..<4].reduce(0) { $0 * 10 + $1 }
+        guard (1000...2100).contains(year) else { return nil }
+        // Unknown months and days are written as 00.
+        if digits.count >= 6, digits[4] * 10 + digits[5] > 12 { return nil }
+        if digits.count >= 8, digits[6] * 10 + digits[7] > 31 { return nil }
+        return year
     }
 
     static func parseReplayGainDb(_ raw: String) -> Double? {
@@ -370,13 +367,13 @@ internal enum TagParseHelpers {
         return gain
     }
 
-    /// A believable ReplayGain peak amplitude (0 < peak <= 16), matching ReplayGainProcessor.
+    /// A believable ReplayGain peak (0...16, where 0 is a silent song).
     static func parseReplayGainPeak(_ raw: String) -> Double? {
         guard raw.utf8.count < 1_000 else { return nil }
         let cleaned = raw
             .replacingOccurrences(of: ",", with: ".")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let peak = Double(cleaned), peak.isFinite, peak > 0, peak <= 16.0 else { return nil }
+        guard let peak = Double(cleaned), peak.isFinite, peak >= 0, peak <= 16.0 else { return nil }
         return peak
     }
 

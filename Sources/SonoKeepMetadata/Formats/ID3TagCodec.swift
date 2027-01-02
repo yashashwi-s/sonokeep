@@ -541,14 +541,15 @@ public enum ID3TagCodec {
                     if let total { track.discTotal = total }
                 }
             case "TDRC", "TYER":
-                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first,
-                   let y = TagParseHelpers.parseYear(from: raw) {
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
                     // A date from the APEv2 tag of the same file stays only when it is the same one, just more exact.
                     if frameID == "TDRC" || (!sawDate && track.releaseDate?.hasPrefix(raw) != true) {
                         track.releaseDate = raw
                     }
                     sawDate = true
-                    track.year = y
+                    if let y = TagParseHelpers.parseYear(from: raw) {
+                        track.year = y
+                    }
                 }
             case "TDAT":
                 dayAndMonth = decodeTextFrame(payload, majorVersion: majorVersion).first
@@ -705,7 +706,7 @@ public enum ID3TagCodec {
         if let groupingFromTIT1, groupingFromTIT1 == explicitWork, track.grouping == groupingFromTIT1 {
             track.grouping = nil
         }
-        if let releaseDate = track.releaseDate, releaseDate.count == 4, Int(releaseDate) != nil,
+        if let releaseDate = track.releaseDate, releaseDate.count == 4, TagParseHelpers.parseYear(from: releaseDate) != nil,
            let dayAndMonth, dayAndMonth.count == 4,
            let day = Int(dayAndMonth.prefix(2)), let month = Int(dayAndMonth.suffix(2)),
            (1...31).contains(day), (1...12).contains(month) {

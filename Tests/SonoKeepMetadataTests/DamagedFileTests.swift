@@ -236,6 +236,9 @@ final class DamagedFileTests: XCTestCase {
         XCTAssertEqual(TagParseHelpers.parseYear(from: "1999-05-14"), 1999)
         XCTAssertEqual(TagParseHelpers.parseYear(from: "20240512"), 2024)
         XCTAssertEqual(TagParseHelpers.parseYear(from: "2027"), 2027)
+        for real in ["199905", "19990000", "19990514T1200", "199905141200", "1999/2000", "1999?"] {
+            XCTAssertEqual(TagParseHelpers.parseYear(from: real), 1999, real)
+        }
         for bad in ["0", "0000", "-1", "99", "500", "2101", "2500", "2999", "9999", "2999999", "28471923", "20249999", "abcd"] {
             XCTAssertNil(TagParseHelpers.parseYear(from: bad), bad)
         }
@@ -243,7 +246,7 @@ final class DamagedFileTests: XCTestCase {
         func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
             joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
         }
-        for (index, bad) in ["0000", "2999", "2999999", "abcd"].enumerated() {
+        for (index, bad) in ["0000", "2999", "2999999", "May 1999"].enumerated() {
             let frames = joined(
                 frame("TIT2", joined([3], Array("Song".utf8))),
                 frame("TDRC", joined([3], Array(bad.utf8))),
@@ -256,7 +259,7 @@ final class DamagedFileTests: XCTestCase {
             let (track, _) = try MetadataIO.readTrack(at: url)
             XCTAssertNil(track.year, bad)
             XCTAssertNil(track.originalYear, bad)
-            XCTAssertNil(track.releaseDate, bad)
+            XCTAssertEqual(track.releaseDate, bad, "the text of the file stays, so that an edit of the title does not remove it")
         }
     }
 
@@ -292,7 +295,7 @@ final class DamagedFileTests: XCTestCase {
         // Zero and random huge values are dropped.
         let badURL = tempDir.appendingPathComponent("badnums.mp3")
         try makeMP3(trck: "50000/99999", tpos: "0/0", mvin: "123456/654321").write(to: badURL)
-        let (bad, _) = try MetadataIO.readTrack(at: badURL)
+        var (bad, _) = try MetadataIO.readTrack(at: badURL)
         XCTAssertNil(bad.trackNumber)
         XCTAssertNil(bad.trackTotal)
         XCTAssertNil(bad.discNumber)
@@ -307,7 +310,7 @@ final class DamagedFileTests: XCTestCase {
         var (partial, _) = try MetadataIO.readTrack(at: partialURL)
         XCTAssertNil(partial.trackNumber)
         XCTAssertEqual(partial.trackTotal, 12)
-        XCTAssertNil(partial.discNumber)
+        XCTAssertEqual(partial.discNumber, 0)
         XCTAssertEqual(partial.discTotal, 2)
         XCTAssertNil(partial.movementNumber)
         XCTAssertEqual(partial.movementTotal, 4)
@@ -321,6 +324,16 @@ final class DamagedFileTests: XCTestCase {
         XCTAssertEqual(reread.trackTotal, 12)
         XCTAssertEqual(reread.discTotal, 2)
         XCTAssertEqual(reread.movementTotal, 4)
+
+        // A song hidden before the first one is track 0. Numbers the app does not show stay in the file after an edit.
+        let hiddenURL = tempDir.appendingPathComponent("hidden.mp3")
+        try makeMP3(trck: "00", tpos: "1/1", mvin: "1/1").write(to: hiddenURL)
+        XCTAssertEqual(try MetadataIO.readTrack(at: hiddenURL).0.trackNumber, 0)
+        bad.title = "Renamed"
+        let kept = try MetadataIO.serializeUpdatedFile(
+            originalData: makeMP3(trck: "50000/99999", tpos: "1/1", mvin: "1/1"), fileExtension: "mp3", track: bad, artworks: []
+        )
+        XCTAssertNotNil(kept.range(of: Data("50000/99999".utf8)))
     }
 
     /// Zero, nan, negative, and >= 1000 BPM values are ignored, while fast real tempos such as 250 BPM stay.
@@ -360,7 +373,8 @@ final class DamagedFileTests: XCTestCase {
         }
         XCTAssertEqual(TagParseHelpers.parseReplayGainPeak("0.987654"), 0.987654)
         XCTAssertEqual(TagParseHelpers.parseReplayGainPeak("15.5"), 15.5)
-        for bad in ["0", "0.000000", "-0.5", "16.5", "500", "32768", "nan", "inf"] {
+        XCTAssertEqual(TagParseHelpers.parseReplayGainPeak("0.000000"), 0, "a silent song")
+        for bad in ["-0.5", "16.5", "500", "32768", "nan", "inf"] {
             XCTAssertNil(TagParseHelpers.parseReplayGainPeak(bad), bad)
         }
 

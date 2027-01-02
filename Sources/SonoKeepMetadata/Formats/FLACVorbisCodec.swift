@@ -87,11 +87,13 @@ public enum VorbisCommentCodec {
             case "DISCTOTAL", "TOTALDISCS":
                 if let t = TagParseHelpers.believableDiscOrMovementNumber(Int(trimmed)) { track.discTotal = t }
             case "DATE", "YEAR":
-                if let y = TagParseHelpers.parseYear(from: trimmed) {
+                if !trimmed.isEmpty {
                     if key == "DATE" || track.releaseDate == nil {
                         track.releaseDate = trimmed
                     }
-                    track.year = y
+                    if let y = TagParseHelpers.parseYear(from: trimmed) {
+                        track.year = y
+                    }
                 }
             case "ORIGINALDATE", "ORIGINALYEAR":
                 if let y = TagParseHelpers.parseYear(from: trimmed) {
