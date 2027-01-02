@@ -29,6 +29,7 @@ public struct SidebarCustomizationSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .closesWithEsc { dismiss() }
             }
             .padding(16)
 

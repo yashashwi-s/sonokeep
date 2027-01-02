@@ -39,6 +39,7 @@ public struct ManageLayoutsSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .closesWithEsc { dismiss() }
             }
             .padding(16)
 

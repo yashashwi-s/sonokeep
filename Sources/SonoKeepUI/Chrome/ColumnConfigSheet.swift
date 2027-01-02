@@ -51,6 +51,7 @@ public struct ColumnConfigSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .closesWithEsc { dismiss() }
             }
             .padding(16)
 

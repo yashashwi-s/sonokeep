@@ -126,6 +126,17 @@ public extension View {
         }
     }
 
+    /// Where a list has the keyboard, it keeps Esc for itself and the sheet stays open. A button for it comes before the list.
+    func closesWithEsc(_ close: @escaping () -> Void) -> some View {
+        background {
+            Button("", action: close)
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     /// Suppresses the focus ring.
     func focusEffectDisabledIfAvailable() -> some View {
         focusEffectDisabled()
