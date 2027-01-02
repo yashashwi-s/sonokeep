@@ -293,8 +293,12 @@ public enum ID3TagCodec {
         func bytes(_ start: Int, _ len: Int) -> Data {
             Data(data[start..<(start + len)].prefix { $0 != 0 })
         }
+        func wholeField(_ start: Int, _ len: Int) -> Data {
+            let stored = bytes(start, len)
+            return stored.count == len ? LegacyTagText.withoutCutCharacter(stored) : stored
+        }
         let legacyText = LegacyTagText(
-            fields: [bytes(3, 30), bytes(33, 30), bytes(63, 30), bytes(97, isV11 ? 28 : 30)].map(LegacyTagText.withoutCutCharacter)
+            fields: [wholeField(3, 30), wholeField(33, 30), wholeField(63, 30), wholeField(97, isV11 ? 28 : 30)]
         )
         func readTrimmed(_ start: Int, _ len: Int) -> String {
             let stored = bytes(start, len)
