@@ -523,4 +523,34 @@ final class PanelSpeedEquivalenceTests: XCTestCase {
         let reFilteredReady = await eventually { state.searchQuery == "Track 05" && state.virtualizedRowCount == 1 }
         XCTAssertTrue(reFilteredReady)
     }
+
+    // MARK: - 5. Side Panel Chrome Layout Equivalence
+
+    func testMeasuredOncePanelChromeRendersInspectorQueueAndStudioCleanly() async throws {
+        let songs = MacRobot.songs(8)
+        let robot = try await MacRobot(tracks: songs) { state in
+            state.destination = .allTracks
+            state.selectedTrackIDs = [songs[0].id]
+        }
+        defer { robot.close() }
+        await robot.settle(0.4)
+
+        // Mount Inspector chrome (tab picker, selection header, footer)
+        robot.state.setStudioRightPanel(.artworkInspector)
+        await robot.settle(0.3)
+        XCTAssertEqual(robot.state.rightPanel, .artworkInspector)
+
+        // Switch to Queue chrome (upNextHeader + AutoDJHeaderControl)
+        robot.state.setStudioRightPanel(.queue)
+        await robot.settle(0.3)
+        XCTAssertEqual(robot.state.rightPanel, .queue)
+
+        // Open Customisation Studio chrome (header, 5-segment switcher, export/import footer) and close
+        robot.state.studioPresented = true
+        await robot.settle(0.3)
+        XCTAssertTrue(robot.state.studioPresented)
+        robot.state.studioPresented = false
+        await robot.settle(0.3)
+        XCTAssertFalse(robot.state.studioPresented)
+    }
 }

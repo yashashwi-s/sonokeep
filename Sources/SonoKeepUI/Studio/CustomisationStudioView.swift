@@ -22,7 +22,7 @@ struct CustomisationStudioView: View {
                     state.studioPresented = false
                 } label: { Image(systemName: "xmark").frame(width: 20, height: 20) }
                     .buttonStyle(.plain).accessibilityLabel("Close Studio")
-            }.padding(12)
+            }.padding(12).measuredOnce()
             StudioSegmentedControl(
                 options: StudioTab.allCases.map { ($0, $0.title) },
                 selection: $state.studioTab
@@ -30,6 +30,7 @@ struct CustomisationStudioView: View {
             .accessibilityLabel("Customisation Studio sections")
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
+            .measuredOnce()
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -75,7 +76,7 @@ struct CustomisationStudioView: View {
                     Button("Layout…") { export(theme: false) }
                 }.disabled(state.studioLocked)
                 Button("Import…") { importFile() }.buttonStyle(.bordered)
-            }.padding(12)
+            }.padding(12).measuredOnce()
         }.background(p.surface).foregroundStyle(p.ink)
         .environment(\.rowsFillTheWidth, true)
         .alert("Studio file", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {

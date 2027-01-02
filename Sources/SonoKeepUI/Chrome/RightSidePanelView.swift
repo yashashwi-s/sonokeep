@@ -586,6 +586,7 @@ private struct RightPanelQueueView: View {
         }
         .padding(.horizontal, SKTokens.space12)
         .padding(.vertical, SKTokens.space8)
+        .measuredOnce()
     }
 
     private func queueRow(_ entry: AppState.QueuedTrackItem, at rowIndex: Int, totalCount: Int) -> some View {

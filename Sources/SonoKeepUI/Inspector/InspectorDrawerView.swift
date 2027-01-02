@@ -478,6 +478,7 @@ public struct InspectorDrawerView: View {
         .opacity(isDisabled ? 0.5 : 1.0)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .measuredOnce()
     }
 
     private func inspectorTabButton(for tab: InspectorTab) -> some View {
@@ -836,6 +837,7 @@ public struct InspectorDrawerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .measuredOnce()
     }
 }
 
@@ -1235,6 +1237,7 @@ private struct InspectorTagsEditorTab: View {
             }
             .padding(8)
             .background(palette.surface)
+            .measuredOnce()
         }
         .onAppear {
             if let persisted = draftCoordinator.savedSnapshot, !persisted.dirtyFields.isEmpty {

@@ -50,7 +50,7 @@ struct SlidingSidePanel<Panel: View>: ViewModifier {
         .background(background)
         .overlay(alignment: .leading) { handle }
         .compositingGroup()
-        .shadow(color: .black.opacity(hasRoom ? 0 : 0.18), radius: 12)
+        .shadow(color: .black.opacity(hasRoom || reduceMotion ? 0 : 0.18), radius: 12)
         .allowsHitTesting(isPresented)
         .transition(.move(edge: .trailing))
     }
