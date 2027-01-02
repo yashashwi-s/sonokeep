@@ -329,4 +329,147 @@ final class BrowsePagesSpeedEquivalenceTests: XCTestCase {
         }
         XCTAssertTrue(taller, "Outline row height must adapt to larger text sizes")
     }
+
+    // MARK: - FormatsAndHiResView
+
+    func testFormatsHistogramsAndFiltersMatchExpectedCounts() {
+        let hiResFlac = Track(
+            filePath: "/Music/hires.flac",
+            format: .flac,
+            sampleRate: 96_000,
+            bitDepth: 24,
+            isLossless: true,
+            isHiRes: true,
+            title: "Hi-Res FLAC"
+        )
+        let cdAlac = Track(
+            filePath: "/Music/cd.m4a",
+            format: .alac,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            isLossless: true,
+            isHiRes: false,
+            title: "CD ALAC"
+        )
+        let highMp3 = Track(
+            filePath: "/Music/high.mp3",
+            format: .mp3,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            bitrateKbps: 320,
+            isLossless: false,
+            isHiRes: false,
+            title: "MP3 320"
+        )
+        let lowAac = Track(
+            filePath: "/Music/low.aac",
+            format: .aac,
+            sampleRate: 48_000,
+            bitDepth: 16,
+            bitrateKbps: 128,
+            isLossless: false,
+            isHiRes: false,
+            title: "AAC 128"
+        )
+        let dsdTrack = Track(
+            filePath: "/Music/dsd.dsf",
+            format: .dsf,
+            sampleRate: 2_822_400,
+            bitDepth: 1,
+            isLossless: true,
+            isHiRes: true,
+            title: "DSD64"
+        )
+        let all = [hiResFlac, cdAlac, highMp3, lowAac, dsdTrack]
+
+        let h = FormatsAndHiResView.computeHistograms(all)
+        XCTAssertEqual(h.count(for: .all), 5)
+        XCTAssertEqual(h.count(for: .hiRes), 2)
+        XCTAssertEqual(h.count(for: .lossless), 1)
+        XCTAssertEqual(h.count(for: .lossy), 2)
+        XCTAssertEqual(h.count(for: .dsd), 1)
+        XCTAssertEqual(h.formats[.flac], 1)
+        XCTAssertEqual(h.formats[.alac], 1)
+        XCTAssertEqual(h.formats[.mp3], 1)
+        XCTAssertEqual(h.formats[.aac], 1)
+        XCTAssertEqual(h.formats[.dsf], 1)
+        XCTAssertEqual(h.sampleRates[.sr96], 1)
+        XCTAssertEqual(h.sampleRates[.sr44], 2)
+        XCTAssertEqual(h.sampleRates[.sr48], 1)
+        XCTAssertEqual(h.sampleRates[.dsd], 1)
+        XCTAssertEqual(h.bitDepths[.bit24], 1)
+        XCTAssertEqual(h.bitDepths[.bit1], 1)
+        XCTAssertEqual(h.bitrates[.lossless], 3)
+        XCTAssertEqual(h.bitrates[.high], 1)
+        XCTAssertEqual(h.bitrates[.low], 1)
+
+        let filteredHiRes = FormatsAndHiResView.applyFilters(
+            all,
+            qualityTier: .hiRes,
+            formats: [.flac],
+            sampleRates: [.sr96],
+            bitDepths: [.bit24],
+            bitrates: [.lossless]
+        )
+        XCTAssertEqual(filteredHiRes.map(\.id), [hiResFlac.id])
+
+        let filteredLossy = FormatsAndHiResView.applyFilters(
+            all,
+            qualityTier: .lossy,
+            formats: [],
+            sampleRates: [],
+            bitDepths: [],
+            bitrates: [.low]
+        )
+        XCTAssertEqual(filteredLossy.map(\.id), [lowAac.id])
+    }
+
+    func testFormatsFilterHeaderHasZeroVerticalShiftAcrossStagedTurns() async throws {
+        let robot = try await MacRobot(tracks: MacRobot.songs(40)) { $0.destination = .hiResAndFormats }
+        defer { robot.close() }
+
+        func tableOriginY(in host: NSView) -> CGFloat? {
+            var queue: [NSView] = [host]
+            while !queue.isEmpty {
+                let view = queue.removeFirst()
+                if let table = view as? SonoKeepNSTableView, let scroll = table.enclosingScrollView {
+                    return scroll.convert(scroll.bounds, to: host).minY
+                }
+                queue += view.subviews
+            }
+            return nil
+        }
+
+        let (stagedWin, stagedHost) = open(
+            FormatsAndHiResView()
+                .environmentObject(robot.state)
+                .skThemedPresentation(appState: robot.state),
+            width: 900,
+            height: 600
+        )
+        defer {
+            stagedWin.contentView = nil
+            stagedWin.close()
+        }
+        let initialY = try XCTUnwrap(tableOriginY(in: stagedHost))
+        await settle(stagedHost, 0.25)
+        let settledY = try XCTUnwrap(tableOriginY(in: stagedHost))
+        XCTAssertEqual(settledY, initialY, accuracy: 1.0, "Deferred format filter rows must not shift the track table")
+
+        let (eagerWin, eagerHost) = open(
+            FormatsAndHiResView()
+                .environment(\.laterSectionsAtOnce, true)
+                .environmentObject(robot.state)
+                .skThemedPresentation(appState: robot.state),
+            width: 900,
+            height: 600
+        )
+        defer {
+            eagerWin.contentView = nil
+            eagerWin.close()
+        }
+        await settle(eagerHost, 0.1)
+        let eagerY = try XCTUnwrap(tableOriginY(in: eagerHost))
+        XCTAssertEqual(settledY, eagerY, accuracy: 1.0, "Staged and eager Formats header heights must match")
+    }
 }

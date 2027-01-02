@@ -104,18 +104,23 @@ public struct YearsAndDecadesView: View {
                     Button {
                         playTask?.cancel()
                         playTask = Task {
-                            if !hasYearFilter && filteredTracks.isEmpty && appState.isVirtualizedLibraryMode {
-                                let sort = appState.virtualizedActiveSortSpec
-                                let query = appState.searchQuery
-                                let sourceID = appState.virtualizedActiveSourceID
-                                if let page = try? await appState.virtualizedTrackStore.prefetchPage(
-                                    pageIndex: 0,
-                                    sort: sort,
-                                    query: query,
-                                    sourceID: sourceID,
-                                    virtualTags: appState.virtualTags
-                                ), let first = page.first, !Task.isCancelled {
-                                    await appState.playTrackFromVirtualizedTable(id: first.id, sort: sort, query: query, sourceID: sourceID)
+                            if !hasYearFilter {
+                                let source = appState.displayedTracks
+                                if source.isEmpty && appState.isVirtualizedLibraryMode {
+                                    let sort = appState.virtualizedActiveSortSpec
+                                    let query = appState.searchQuery
+                                    let sourceID = appState.virtualizedActiveSourceID
+                                    if let page = try? await appState.virtualizedTrackStore.prefetchPage(
+                                        pageIndex: 0,
+                                        sort: sort,
+                                        query: query,
+                                        sourceID: sourceID,
+                                        virtualTags: appState.virtualTags
+                                    ), let first = page.first, !Task.isCancelled {
+                                        await appState.playTrackFromVirtualizedTable(id: first.id, sort: sort, query: query, sourceID: sourceID)
+                                    }
+                                } else {
+                                    await appState.playTracks(source)
                                 }
                             } else {
                                 await appState.playTracks(filteredTracks)
@@ -129,6 +134,7 @@ public struct YearsAndDecadesView: View {
                     .controlSize(.small)
                     .disabled(playCount == 0)
                 }
+                .measuredOnce()
 
                 // Interactive Year Distribution Histogram (isolated hover state prevents TrackTableView body invalidations)
                 if !showUnknownOnly && !yearBuckets.isEmpty {
@@ -144,6 +150,7 @@ public struct YearsAndDecadesView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(palette.background)
+            .heightOfItsOwn()
 
             Divider()
             TrackTableView(
@@ -312,8 +319,11 @@ public struct YearsAndDecadesView: View {
         let selDecade = selectedDecade
 
         if !unknownOnly && selYear == nil && selDecade == nil {
-            filteredTracks = tracks
-            filteredTracksRevision &+= 1
+            if !filteredTracks.isEmpty {
+                LongLists.letGo(filteredTracks)
+                filteredTracks = []
+                filteredTracksRevision &+= 1
+            }
             isFiltering = false
             return
         }
@@ -452,7 +462,7 @@ public struct FormatsAndHiResView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
 
-    private enum QualityTier: String, CaseIterable, Identifiable, Sendable {
+    internal enum QualityTier: String, CaseIterable, Identifiable, Sendable {
         case all = "All"
         case hiRes = "Hi-Res"
         case lossless = "CD Lossless"
@@ -462,7 +472,7 @@ public struct FormatsAndHiResView: View {
         var title: String { NSLocalizedString(rawValue, comment: "") }
     }
 
-    private enum SampleRateBucket: String, CaseIterable, Identifiable, Sendable {
+    internal enum SampleRateBucket: String, CaseIterable, Identifiable, Sendable {
         case sr44 = "44.1 kHz"
         case sr48 = "48 kHz"
         case sr88 = "88.2 kHz"
@@ -486,7 +496,7 @@ public struct FormatsAndHiResView: View {
         }
     }
 
-    private enum BitDepthBucket: String, CaseIterable, Identifiable, Sendable {
+    internal enum BitDepthBucket: String, CaseIterable, Identifiable, Sendable {
         case bit1 = "1-bit (DSD)"
         case bit16 = "16-bit"
         case bit24 = "24-bit"
@@ -504,7 +514,7 @@ public struct FormatsAndHiResView: View {
         }
     }
 
-    private enum BitrateTier: String, CaseIterable, Identifiable, Sendable {
+    internal enum BitrateTier: String, CaseIterable, Identifiable, Sendable {
         case low = "< 192 kbps"
         case medium = "192–255 kbps"
         case high = "≥ 256 kbps"
@@ -523,7 +533,7 @@ public struct FormatsAndHiResView: View {
         }
     }
 
-    private struct FormatHistograms: Sendable {
+    internal struct FormatHistograms: Equatable, Sendable {
         var total: Int = 0
         var hiRes: Int = 0
         var cdLossless: Int = 0
@@ -554,7 +564,7 @@ public struct FormatsAndHiResView: View {
         let bitrateTiers: Set<BitrateTier>
     }
 
-    private static let formatsToShow: [AudioFormat] = [
+    internal static let formatsToShow: [AudioFormat] = [
         .flac, .alac, .wav, .aiff, .mp3, .aac, .ogg, .opus, .wavpack, .ape, .wma, .dsf, .dff
     ]
 
@@ -564,11 +574,9 @@ public struct FormatsAndHiResView: View {
     @State private var selectedBitDepths: Set<BitDepthBucket> = []
     @State private var selectedBitrateTiers: Set<BitrateTier> = []
 
-    @State private var histograms = FormatHistograms()
     @State private var filteredTracks: [Track] = []
     @State private var filteredTracksRevision: Int = 0
     @State private var isFiltering: Bool = false
-    @State private var histogramTask: Task<Void, Never>?
     @State private var filterTask: Task<Void, Never>?
     @State private var playTask: Task<Void, Never>?
 
@@ -599,154 +607,21 @@ public struct FormatsAndHiResView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                // Row 1: Quality Tiers + Actions
-                HStack(spacing: 8) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            ForEach(QualityTier.allCases) { tier in
-                                filterToggle(
-                                    title: tier.title,
-                                    count: tier == .all && appState.isVirtualizedLibraryMode && histograms.total == 0
-                                        ? appState.effectiveDisplayedTrackCount
-                                        : histograms.count(for: tier),
-                                    isSelected: qualityTier == tier
-                                ) {
-                                    qualityTier = tier
-                                }
-                            }
-                        }
-                    }
-
-                    if hasActiveFilters {
-                        Button("Reset") {
-                            resetFilters()
-                        }
-                        .buttonStyle(.borderless)
-                        .font(SKTokens.captionFont(textSize, weight: .medium))
-                        .foregroundStyle(palette.accentText)
-                    }
-
-                    Button {
-                        Task { await appState.startAutoDJ(seed: .hiResDiscovery) }
-                    } label: {
-                        Label("Hi-Res Auto-DJ", systemImage: "waveform.path")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    let playCount = hasActiveFilters ? filteredTracks.count : appState.effectiveDisplayedTrackCount
-                    Button {
-                        playTask?.cancel()
-                        playTask = Task {
-                            if !hasActiveFilters && filteredTracks.isEmpty && appState.isVirtualizedLibraryMode {
-                                let sort = appState.virtualizedActiveSortSpec
-                                let query = appState.searchQuery
-                                let sourceID = appState.virtualizedActiveSourceID
-                                if let page = try? await appState.virtualizedTrackStore.prefetchPage(
-                                    pageIndex: 0,
-                                    sort: sort,
-                                    query: query,
-                                    sourceID: sourceID,
-                                    virtualTags: appState.virtualTags
-                                ), let first = page.first, !Task.isCancelled {
-                                    await appState.playTrackFromVirtualizedTable(id: first.id, sort: sort, query: query, sourceID: sourceID)
-                                }
-                            } else {
-                                await appState.playTracks(filteredTracks)
-                            }
-                        }
-                    } label: {
-                        Label("Play (\(playCount))", systemImage: "play.fill")
-                    }
-                    .buttonStyle(StudioPrimaryButton())
-                    .tint(palette.buttonTint)
-                    .controlSize(.small)
-                    .disabled(playCount == 0)
-                }
-
-                // Row 2: Audio Formats
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        rowLabel(String(localized: "Format"))
-                        ForEach(Self.formatsToShow, id: \.self) { fmt in
-                            let count = histograms.formats[fmt, default: 0]
-                            let isSelected = selectedFormats.contains(fmt)
-                            filterToggle(
-                                title: fmt.displayName,
-                                count: count,
-                                isSelected: isSelected,
-                                dimmed: count == 0 && !isSelected
-                            ) {
-                                toggleSet(&selectedFormats, fmt)
-                            }
-                        }
-                    }
-                }
-
-                // Row 3: Sample Rates
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        rowLabel(String(localized: "Sample Rate"))
-                        ForEach(SampleRateBucket.allCases) { bucket in
-                            let count = histograms.sampleRates[bucket, default: 0]
-                            let isSelected = selectedSampleRates.contains(bucket)
-                            filterToggle(
-                                title: bucket.rawValue,
-                                count: count,
-                                isSelected: isSelected,
-                                dimmed: count == 0 && !isSelected
-                            ) {
-                                toggleSet(&selectedSampleRates, bucket)
-                            }
-                        }
-                    }
-                }
-
-                // Row 4: Bit Depth & Bitrate
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        HStack(spacing: 4) {
-                            rowLabel(String(localized: "Bit Depth"))
-                            ForEach(BitDepthBucket.allCases) { bd in
-                                let count = histograms.bitDepths[bd, default: 0]
-                                let isSelected = selectedBitDepths.contains(bd)
-                                filterToggle(
-                                    title: bd.rawValue,
-                                    count: count,
-                                    isSelected: isSelected,
-                                    dimmed: count == 0 && !isSelected
-                                ) {
-                                    toggleSet(&selectedBitDepths, bd)
-                                }
-                            }
-                        }
-
-                        Divider().frame(height: 14)
-
-                        HStack(spacing: 4) {
-                            Text("Bitrate")
-                                .font(SKTokens.captionFont(textSize, weight: .medium))
-                                .foregroundStyle(palette.secondaryInk)
-                            ForEach(BitrateTier.allCases) { tier in
-                                let count = histograms.bitrates[tier, default: 0]
-                                let isSelected = selectedBitrateTiers.contains(tier)
-                                filterToggle(
-                                    title: tier.title,
-                                    count: count,
-                                    isSelected: isSelected,
-                                    dimmed: count == 0 && !isSelected
-                                ) {
-                                    toggleSet(&selectedBitrateTiers, tier)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(palette.background)
+            FormatsFilterHeaderView(
+                tracksToken: tracksToken,
+                hasActiveFilters: hasActiveFilters,
+                filteredTracksCount: filteredTracks.count,
+                qualityTier: $qualityTier,
+                selectedFormats: $selectedFormats,
+                selectedSampleRates: $selectedSampleRates,
+                selectedBitDepths: $selectedBitDepths,
+                selectedBitrateTiers: $selectedBitrateTiers,
+                onReset: resetFilters,
+                onStartHiResAutoDJ: {
+                    Task { await appState.startAutoDJ(seed: .hiResDiscovery) }
+                },
+                onPlay: playActiveTracks
+            )
 
             Divider()
             TrackTableView(
@@ -776,95 +651,55 @@ public struct FormatsAndHiResView: View {
             }
         }
         .onAppear {
-            rebuildHistograms()
             rebuildFilteredTracks()
         }
         .task {
             if appState.isVirtualizedLibraryMode && appState.allTracks.isEmpty && appState.libraryStats.totalTracks > 0 {
                 await appState.ensureAllTracksHydratedIfNeeded()
                 guard !Task.isCancelled else { return }
-                rebuildHistograms()
                 rebuildFilteredTracks()
             }
-        }
-        .onChange(of: tracksToken) { _, _ in
-            rebuildHistograms()
         }
         .onChange(of: filterKey) { _, _ in
             rebuildFilteredTracks()
         }
         .onDisappear {
             LongLists.letGo(filteredTracks)
-            histogramTask?.cancel()
             filterTask?.cancel()
             playTask?.cancel()
         }
     }
 
-    private func rowLabel(_ title: String) -> some View {
-        Text(title)
-            .font(SKTokens.captionFont(textSize, weight: .medium))
-            .foregroundStyle(palette.secondaryInk)
-            .frame(width: 72, alignment: .leading)
-    }
-
-    private func filterToggle(
-        title: String,
-        count: Int,
-        isSelected: Bool,
-        dimmed: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        let selectedFg = palette.ink
-        let selectedBg = palette.chosenFill
-        return Button(action: action) {
-            HStack(spacing: 4) {
-                Text(title)
-                    .font(SKTokens.captionFont(textSize, weight: isSelected ? .medium : .regular))
-                Text("\(count)")
-                    .font(SKTokens.monoCaption(textSize))
-                    .foregroundStyle(isSelected ? selectedFg.opacity(0.82) : palette.secondaryInk)
+    private func playActiveTracks() {
+        playTask?.cancel()
+        playTask = Task {
+            if !hasActiveFilters {
+                let source = appState.displayedTracks
+                if source.isEmpty && appState.isVirtualizedLibraryMode {
+                    let sort = appState.virtualizedActiveSortSpec
+                    let query = appState.searchQuery
+                    let sourceID = appState.virtualizedActiveSourceID
+                    if let page = try? await appState.virtualizedTrackStore.prefetchPage(
+                        pageIndex: 0,
+                        sort: sort,
+                        query: query,
+                        sourceID: sourceID,
+                        virtualTags: appState.virtualTags
+                    ), let first = page.first, !Task.isCancelled {
+                        await appState.playTrackFromVirtualizedTable(id: first.id, sort: sort, query: query, sourceID: sourceID)
+                    }
+                } else {
+                    await appState.playTracks(source)
+                }
+            } else {
+                await appState.playTracks(filteredTracks)
             }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3.5)
-            .background(
-                isSelected ? selectedBg : palette.surface,
-                in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-            )
-            .foregroundStyle(isSelected ? selectedFg : palette.ink)
-            .overlay(
-                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                    .strokeBorder(isSelected ? Color.clear : palette.hairline, lineWidth: SKTokens.hairlineWidth())
-            )
-            .opacity(dimmed ? 0.45 : 1.0)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(countText(count, "track"))")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - Single-Pass Histogram & Filter Computations
 
-    private func rebuildHistograms() {
-        histogramTask?.cancel()
-        histogramTask = nil
-
-        let tracks = appState.displayedTracks
-        if tracks.count <= 4_000 {
-            histograms = Self.computeHistograms(tracks)
-            return
-        }
-
-        histogramTask = Task.detached(priority: .userInitiated) {
-            let computed = Self.computeHistograms(tracks)
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                histograms = computed
-            }
-        }
-    }
-
-    private nonisolated static func computeHistograms(_ tracks: [Track]) -> FormatHistograms {
+    internal nonisolated static func computeHistograms(_ tracks: [Track]) -> FormatHistograms {
         var h = FormatHistograms()
         h.total = tracks.count
 
@@ -896,8 +731,11 @@ public struct FormatsAndHiResView: View {
 
         let tracks = appState.displayedTracks
         if !hasActiveFilters {
-            filteredTracks = tracks
-            filteredTracksRevision &+= 1
+            if !filteredTracks.isEmpty {
+                LongLists.letGo(filteredTracks)
+                filteredTracks = []
+                filteredTracksRevision &+= 1
+            }
             isFiltering = false
             return
         }
@@ -942,7 +780,7 @@ public struct FormatsAndHiResView: View {
         }
     }
 
-    private nonisolated static func applyFilters(
+    internal nonisolated static func applyFilters(
         _ tracks: [Track],
         qualityTier: QualityTier,
         formats: Set<AudioFormat>,
@@ -975,6 +813,254 @@ public struct FormatsAndHiResView: View {
         }
     }
 
+    private func resetFilters() {
+        qualityTier = .all
+        selectedFormats.removeAll()
+        selectedSampleRates.removeAll()
+        selectedBitDepths.removeAll()
+        selectedBitrateTiers.removeAll()
+    }
+}
+
+/// Isolated filter bar for `FormatsAndHiResView` so histogram updates never invalidate `TrackTableView`,
+/// each row is measured once per width, and rows 2–4 build one frame after the top bar without vertical shift.
+private struct FormatsFilterHeaderView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.skPalette) private var palette
+    @Environment(\.skTextSize) private var textSize
+
+    let tracksToken: TrackCollectionToken
+    let hasActiveFilters: Bool
+    let filteredTracksCount: Int
+    @Binding var qualityTier: FormatsAndHiResView.QualityTier
+    @Binding var selectedFormats: Set<AudioFormat>
+    @Binding var selectedSampleRates: Set<FormatsAndHiResView.SampleRateBucket>
+    @Binding var selectedBitDepths: Set<FormatsAndHiResView.BitDepthBucket>
+    @Binding var selectedBitrateTiers: Set<FormatsAndHiResView.BitrateTier>
+    let onReset: () -> Void
+    let onStartHiResAutoDJ: () -> Void
+    let onPlay: () -> Void
+
+    @State private var histograms = FormatsAndHiResView.FormatHistograms()
+    @State private var histogramTask: Task<Void, Never>?
+    @State private var lastBuiltToken: TrackCollectionToken?
+    @State private var inFlightToken: TrackCollectionToken?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // Row 1: Quality Tiers + Actions
+            HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(FormatsAndHiResView.QualityTier.allCases) { tier in
+                            filterToggle(
+                                title: tier.title,
+                                count: tier == .all && appState.isVirtualizedLibraryMode && histograms.total == 0
+                                    ? appState.effectiveDisplayedTrackCount
+                                    : histograms.count(for: tier),
+                                isSelected: qualityTier == tier
+                            ) {
+                                qualityTier = tier
+                            }
+                        }
+                    }
+                }
+
+                if hasActiveFilters {
+                    Button("Reset", action: onReset)
+                        .buttonStyle(.borderless)
+                        .font(SKTokens.captionFont(textSize, weight: .medium))
+                        .foregroundStyle(palette.accentText)
+                }
+
+                Button(action: onStartHiResAutoDJ) {
+                    Label("Hi-Res Auto-DJ", systemImage: "waveform.path")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                let playCount = hasActiveFilters ? filteredTracksCount : appState.effectiveDisplayedTrackCount
+                Button(action: onPlay) {
+                    Label("Play (\(playCount))", systemImage: "play.fill")
+                }
+                .buttonStyle(StudioPrimaryButton())
+                .tint(palette.buttonTint)
+                .controlSize(.small)
+                .disabled(playCount == 0)
+            }
+            .measuredOnce()
+
+            // Row 2: Audio Formats
+            stagedFilterRow(turn: 1) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        rowLabel(String(localized: "Format"))
+                        ForEach(FormatsAndHiResView.formatsToShow, id: \.self) { fmt in
+                            let count = histograms.formats[fmt, default: 0]
+                            let isSelected = selectedFormats.contains(fmt)
+                            filterToggle(
+                                title: fmt.displayName,
+                                count: count,
+                                isSelected: isSelected,
+                                dimmed: count == 0 && !isSelected
+                            ) {
+                                toggleSet(&selectedFormats, fmt)
+                            }
+                        }
+                    }
+                }
+                .measuredOnce()
+            }
+
+            // Row 3: Sample Rates
+            stagedFilterRow(turn: 2) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        rowLabel(String(localized: "Sample Rate"))
+                        ForEach(FormatsAndHiResView.SampleRateBucket.allCases) { bucket in
+                            let count = histograms.sampleRates[bucket, default: 0]
+                            let isSelected = selectedSampleRates.contains(bucket)
+                            filterToggle(
+                                title: bucket.rawValue,
+                                count: count,
+                                isSelected: isSelected,
+                                dimmed: count == 0 && !isSelected
+                            ) {
+                                toggleSet(&selectedSampleRates, bucket)
+                            }
+                        }
+                    }
+                }
+                .measuredOnce()
+            }
+
+            // Row 4: Bit Depth & Bitrate
+            stagedFilterRow(turn: 2) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        HStack(spacing: 4) {
+                            rowLabel(String(localized: "Bit Depth"))
+                            ForEach(FormatsAndHiResView.BitDepthBucket.allCases) { bd in
+                                let count = histograms.bitDepths[bd, default: 0]
+                                let isSelected = selectedBitDepths.contains(bd)
+                                filterToggle(
+                                    title: bd.rawValue,
+                                    count: count,
+                                    isSelected: isSelected,
+                                    dimmed: count == 0 && !isSelected
+                                ) {
+                                    toggleSet(&selectedBitDepths, bd)
+                                }
+                            }
+                        }
+
+                        Divider().frame(height: 14)
+
+                        HStack(spacing: 4) {
+                            Text("Bitrate")
+                                .font(SKTokens.captionFont(textSize, weight: .medium))
+                                .foregroundStyle(palette.secondaryInk)
+                            ForEach(FormatsAndHiResView.BitrateTier.allCases) { tier in
+                                let count = histograms.bitrates[tier, default: 0]
+                                let isSelected = selectedBitrateTiers.contains(tier)
+                                filterToggle(
+                                    title: tier.title,
+                                    count: count,
+                                    isSelected: isSelected,
+                                    dimmed: count == 0 && !isSelected
+                                ) {
+                                    toggleSet(&selectedBitrateTiers, tier)
+                                }
+                            }
+                        }
+                    }
+                }
+                .measuredOnce()
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(palette.background)
+        .heightOfItsOwn()
+        .onAppear {
+            rebuildHistograms()
+        }
+        .onChange(of: tracksToken) { _, _ in
+            rebuildHistograms()
+        }
+        .onDisappear {
+            histogramTask?.cancel()
+            histogramTask = nil
+            inFlightToken = nil
+        }
+    }
+
+    private var pillRowHeightProbe: some View {
+        HStack(spacing: 4) {
+            Text(verbatim: "M")
+                .font(SKTokens.captionFont(textSize, weight: .medium))
+            Text(verbatim: "0")
+                .font(SKTokens.monoCaption(textSize))
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3.5)
+        .hidden()
+        .accessibilityHidden(true)
+    }
+
+    private func stagedFilterRow<Content: View>(turn: Int, @ViewBuilder content: @escaping () -> Content) -> some View {
+        pillRowHeightProbe
+            .heightOfItsOwn()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .leading) {
+                LaterSection(turn: turn) {
+                    content()
+                }
+            }
+    }
+
+    private func rowLabel(_ title: String) -> some View {
+        Text(title)
+            .font(SKTokens.captionFont(textSize, weight: .medium))
+            .foregroundStyle(palette.secondaryInk)
+            .frame(width: 72, alignment: .leading)
+    }
+
+    private func filterToggle(
+        title: String,
+        count: Int,
+        isSelected: Bool,
+        dimmed: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        let selectedFg = palette.ink
+        let selectedBg = palette.chosenFill
+        return Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(SKTokens.captionFont(textSize, weight: isSelected ? .medium : .regular))
+                Text("\(count)")
+                    .font(SKTokens.monoCaption(textSize))
+                    .foregroundStyle(isSelected ? selectedFg.opacity(0.82) : palette.secondaryInk)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3.5)
+            .background(
+                isSelected ? selectedBg : palette.surface,
+                in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+            )
+            .foregroundStyle(isSelected ? selectedFg : palette.ink)
+            .overlay(
+                RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                    .strokeBorder(isSelected ? Color.clear : palette.hairline, lineWidth: SKTokens.hairlineWidth())
+            )
+            .opacity(dimmed ? 0.45 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(countText(count, "track"))")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     private func toggleSet<T: Hashable>(_ set: inout Set<T>, _ element: T) {
         if set.contains(element) {
             set.remove(element)
@@ -983,11 +1069,37 @@ public struct FormatsAndHiResView: View {
         }
     }
 
-    private func resetFilters() {
-        qualityTier = .all
-        selectedFormats.removeAll()
-        selectedSampleRates.removeAll()
-        selectedBitDepths.removeAll()
-        selectedBitrateTiers.removeAll()
+    private func rebuildHistograms() {
+        let token = tracksToken
+        if lastBuiltToken == token { return }
+        if histogramTask != nil, inFlightToken == token { return }
+
+        histogramTask?.cancel()
+        histogramTask = nil
+
+        let tracks = appState.displayedTracks
+        if tracks.count <= 4_000 {
+            let computed = FormatsAndHiResView.computeHistograms(tracks)
+            if histograms != computed {
+                histograms = computed
+            }
+            lastBuiltToken = token
+            inFlightToken = nil
+            return
+        }
+
+        inFlightToken = token
+        histogramTask = Task.detached(priority: .userInitiated) {
+            let computed = FormatsAndHiResView.computeHistograms(tracks)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if histograms != computed {
+                    histograms = computed
+                }
+                lastBuiltToken = token
+                inFlightToken = nil
+                histogramTask = nil
+            }
+        }
     }
 }
