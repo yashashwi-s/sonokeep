@@ -74,8 +74,10 @@ public struct DSDFileHeader: Sendable, Equatable {
         return Double(sampleCountPerChannel) / Double(dsdSampleRate)
     }
 
+    /// Whole bytes only. A DSF can end inside a byte; its unused bits are zeros, which in DSD is not silence
+    /// but full scale: a small click when the next song follows without a gap.
     public var totalBytesPerChannel: UInt64 {
-        (sampleCountPerChannel + 7) / 8
+        sampleCountPerChannel / 8
     }
 }
 
