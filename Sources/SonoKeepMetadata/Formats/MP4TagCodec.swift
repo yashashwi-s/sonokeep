@@ -711,9 +711,9 @@ public enum MP4TagCodec {
                 let strs = utf8Strings().flatMap { TagParseHelpers.splitMultiValues($0) }
                 if !strs.isEmpty { track.composers = strs }
             case "©day":
-                if let s = utf8Strings().first {
+                if let s = utf8Strings().first, let y = TagParseHelpers.parseYear(from: s) {
                     track.releaseDate = s
-                    track.year = TagParseHelpers.parseYear(from: s)
+                    track.year = y
                 }
             case "©cmt":
                 if let s = utf8Strings().first { track.comment = s }

@@ -304,14 +304,26 @@ internal enum TagParseHelpers {
             && !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Parses a believable four-digit year (1000...2100) from a year or date string such as "1685", "1999-05-14",
+    /// or "20240512". Rejects non-date digit runs like "2999999" and impossible years like "0000" or "2999".
     static func parseYear(from raw: String) -> Int? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 4 else { return nil }
-        let prefix = String(trimmed.prefix(4))
-        if let y = Int(prefix), (1000...2999).contains(y) {
-            return y
+        let bytes = Array(trimmed.utf8)
+        guard bytes.count >= 4, bytes[0...3].allSatisfy({ (0x30...0x39).contains($0) }) else { return nil }
+        if bytes.count >= 5 && (0x30...0x39).contains(bytes[4]) {
+            guard bytes.count == 8,
+                  bytes[4...7].allSatisfy({ (0x30...0x39).contains($0) }),
+                  let month = Int(String(bytes: bytes[4...5], encoding: .ascii) ?? ""),
+                  let day = Int(String(bytes: bytes[6...7], encoding: .ascii) ?? ""),
+                  (1...12).contains(month), (1...31).contains(day) else {
+                return nil
+            }
         }
-        return nil
+        guard let y = Int(String(bytes: bytes[0...3], encoding: .ascii) ?? ""),
+              (1000...2100).contains(y) else {
+            return nil
+        }
+        return y
     }
 
     static func parseReplayGainDb(_ raw: String) -> Double? {

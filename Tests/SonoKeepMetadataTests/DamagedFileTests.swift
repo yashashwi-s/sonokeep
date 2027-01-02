@@ -230,6 +230,36 @@ final class DamagedFileTests: XCTestCase {
         }
     }
 
+    /// Impossible years and non-date digit runs are ignored, while historical years such as 1685 stay.
+    func testImpossibleYearsAndDatesAreIgnored() throws {
+        XCTAssertEqual(TagParseHelpers.parseYear(from: "1685"), 1685)
+        XCTAssertEqual(TagParseHelpers.parseYear(from: "1999-05-14"), 1999)
+        XCTAssertEqual(TagParseHelpers.parseYear(from: "20240512"), 2024)
+        XCTAssertEqual(TagParseHelpers.parseYear(from: "2027"), 2027)
+        for bad in ["0", "0000", "-1", "99", "500", "2101", "2500", "2999", "9999", "2999999", "28471923", "20249999", "abcd"] {
+            XCTAssertNil(TagParseHelpers.parseYear(from: bad), bad)
+        }
+
+        func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
+        }
+        for (index, bad) in ["0000", "2999", "2999999", "abcd"].enumerated() {
+            let frames = joined(
+                frame("TIT2", joined([3], Array("Song".utf8))),
+                frame("TDRC", joined([3], Array(bad.utf8))),
+                frame("TDOR", joined([3], Array(bad.utf8)))
+            )
+            var file = joined(Array("ID3".utf8), [4, 0, 0, 0, 0, 0, UInt8(frames.count)], frames)
+            for _ in 0..<20 { file += joined([0xFF, 0xFB, 0x90, 0x64], [UInt8](repeating: 0, count: 413)) }
+            let url = tempDir.appendingPathComponent("year-\(index).mp3")
+            try Data(file).write(to: url)
+            let (track, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertNil(track.year, bad)
+            XCTAssertNil(track.originalYear, bad)
+            XCTAssertNil(track.releaseDate, bad)
+        }
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {

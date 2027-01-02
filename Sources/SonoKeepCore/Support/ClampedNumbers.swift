@@ -57,8 +57,8 @@ public extension Track {
         playCountSyncedBaseline = min(Int(Int32.max), max(0, playCountSyncedBaseline))
         artworkWidth = whole(artworkWidth, upTo: 1_000_000)
         artworkHeight = whole(artworkHeight, upTo: 1_000_000)
-        year = optional(year, upTo: 9_999)
-        originalYear = optional(originalYear, upTo: 9_999)
+        year = year.flatMap { (1000...2100).contains($0) ? $0 : nil }
+        originalYear = originalYear.flatMap { (1000...2100).contains($0) ? $0 : nil }
         bpm = optional(bpm, upTo: 9_999)
         dynamicRangeDR = optional(dynamicRangeDR, upTo: 1_000)
         trackNumber = optional(trackNumber, upTo: 999_999)

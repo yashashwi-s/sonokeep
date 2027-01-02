@@ -313,7 +313,7 @@ public enum ID3TagCodec {
         if !title.isEmpty { track.title = title }
         if !artist.isEmpty { track.artists = [artist] }
         if !album.isEmpty { track.album = album }
-        if let y = Int(yearStr), (1000...2999).contains(y) { track.year = y }
+        if let y = TagParseHelpers.parseYear(from: yearStr) { track.year = y }
         if !comment.isEmpty { track.comment = comment }
         if let t = trackNum, t > 0 { track.trackNumber = t }
         if genreIdx < id3v1Genres.count {
@@ -537,15 +537,14 @@ public enum ID3TagCodec {
                     if let total { track.discTotal = total }
                 }
             case "TDRC", "TYER":
-                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
+                if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first,
+                   let y = TagParseHelpers.parseYear(from: raw) {
                     // A date from the APEv2 tag of the same file stays only when it is the same one, just more exact.
                     if frameID == "TDRC" || (!sawDate && track.releaseDate?.hasPrefix(raw) != true) {
                         track.releaseDate = raw
                     }
                     sawDate = true
-                    if let y = TagParseHelpers.parseYear(from: raw) {
-                        track.year = y
-                    }
+                    track.year = y
                 }
             case "TDAT":
                 dayAndMonth = decodeTextFrame(payload, majorVersion: majorVersion).first
