@@ -49,8 +49,8 @@ struct StudioSegmentedControl<Option: Hashable>: View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, item in
                 let active = selection == item.0
-                let labelColor: Color = active ? (palette.resolved?.accent.onFill.color ?? .white) : palette.secondaryInk
-                let bgColor: Color = active ? palette.buttonFillColor : .clear
+                let labelColor: Color = active ? palette.ink : palette.secondaryInk
+                let bgColor: Color = active ? palette.chosenFill : .clear
                 Button {
                     selection = item.0
                 } label: {

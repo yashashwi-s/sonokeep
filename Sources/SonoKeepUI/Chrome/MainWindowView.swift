@@ -125,7 +125,7 @@ public struct MainWindowView: View {
                 }
                 RunningWorkStrip(work: appState.musicRoot.runningWork)
             }
-            .background(palette.background)
+            .background { palette.background.ignoresSafeArea() }
             .frame(minWidth: 240)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
@@ -852,7 +852,8 @@ public struct MainWindowView: View {
         guard seconds > 0 else { return nil }
         let total = Int(clamped: seconds.rounded())
         if total < 60 { return String(localized: "<1 min") }
-        return total >= 3600 ? shortTimeText(seconds.rounded()) : String(localized: "\(total / 60) min")
+        // Rounded as on the pages, so that the same songs never last a minute longer in one place than in another.
+        return total >= 3600 ? SonoKeepFormatters.longDuration(seconds) : String(localized: "\(Int((seconds / 60).rounded())) min")
     }
 
     private var shouldShowOperatorSuggestions: Bool {

@@ -482,8 +482,8 @@ public struct InspectorDrawerView: View {
 
     private func inspectorTabButton(for tab: InspectorTab) -> some View {
         let active = inspectorTabSelection.wrappedValue == tab
-        let labelColor: Color = active ? (palette.resolved?.accent.onFill.color ?? .white) : palette.secondaryInk
-        let bgColor: Color = active ? palette.buttonFillColor : .clear
+        let labelColor: Color = active ? palette.ink : palette.secondaryInk
+        let bgColor: Color = active ? palette.chosenFill : .clear
         return Button {
             inspectorTabSelection.wrappedValue = tab
         } label: {
@@ -796,7 +796,7 @@ public struct InspectorDrawerView: View {
                     }
                     .buttonStyle(.plain)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(palette.accentText)
+                    .foregroundStyle(palette.ink)
                     .help("Switch to Safe Tag Writing (saves a snapshot before every file change)")
                 }
                 .alert("Enable Safe Tag Writing?", isPresented: $showEnableTagWriteConfirm) {
@@ -1202,7 +1202,8 @@ private struct InspectorTagsEditorTab: View {
                     }
                     .font(.caption.weight(.semibold))
                 }
-                .padding(10)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
                 .disabled(awaitsValues)
             }
             .overlay(alignment: .top) { readingNote }
@@ -1355,7 +1356,7 @@ private struct InspectorTagsEditorTab: View {
                 Text("Reading…")
                     .font(.caption)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
             .padding(.top, 8)
@@ -1426,7 +1427,7 @@ private struct InspectorTagsEditorTab: View {
             .controlSize(.mini)
             .disabled(isApplying)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(palette.accent.opacity(0.08))
     }
@@ -1641,9 +1642,6 @@ private struct InspectorTagsEditorTab: View {
                         }
                     )) {
                         HStack(spacing: 5) {
-                            Image(systemName: "nosign")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(anySkipped ? palette.criticalTextColor : palette.secondaryInk)
                             Text("Skip in Automation")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(palette.ink)
@@ -3101,7 +3099,7 @@ internal struct InspectorLyricsTab: View {
                     .help("Go back to the saved lyrics")
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.vertical, 7)
             }
 
@@ -3109,7 +3107,7 @@ internal struct InspectorLyricsTab: View {
                 Text(statusText)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .padding(.bottom, 5)
             }
 
@@ -3285,7 +3283,7 @@ internal struct InspectorLyricsTab: View {
                 selection: $editSyncedTab
             )
             .accessibilityLabel("Lyrics Format")
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.top, 6)
 
             if editSyncedTab {
@@ -3330,7 +3328,7 @@ internal struct InspectorLyricsTab: View {
                         }
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
 
                 TextEditor(text: editing($session.syncedLRC))
                     .font(.system(.caption, design: .monospaced))
@@ -3640,7 +3638,7 @@ internal struct LyricsSyncOffsetNudgeBar: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .background(palette.surface.opacity(0.65))
     }

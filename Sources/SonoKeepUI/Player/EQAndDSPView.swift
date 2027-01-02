@@ -1024,6 +1024,8 @@ public struct EQAndDSPView: View {
                 MasteringEQDeck(selected: $selectedFilter, expanded: $deckExpanded,
                                 bands: parametricBands, revision: curveRevision, commit: commitDeckEdit)
                     .containerRelativeFrame(.horizontal) { width, _ in max(width, 420) }
+                    // Room for the line at the bottom, which the edge of the scroll view cut off.
+                    .padding(.bottom, 1)
             }
             HStack {
                 Text("Parametric EQ")

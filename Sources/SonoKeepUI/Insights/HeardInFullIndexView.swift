@@ -8,6 +8,7 @@ import SonoKeepCore
 public struct HeardInFullIndexView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.skPalette) private var palette
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -31,7 +32,7 @@ public struct HeardInFullIndexView: View {
         WaveLInstrumentSurface.resolved(
             isDark: colorScheme == .dark,
             treatment: appState.studioAppearance.linerTreatment
-        )
+        ).themed(palette, appState.studioAppearance.linerTreatment)
     }
 
     private var entries: [HeardInFullIndexEntry] {

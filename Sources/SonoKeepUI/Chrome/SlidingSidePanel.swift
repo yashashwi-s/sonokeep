@@ -32,7 +32,6 @@ struct SlidingSidePanel<Panel: View>: ViewModifier {
             .overlay(alignment: .trailing) {
                 if isShown { side }
             }
-            .clipped()
             .onChange(of: isPresented, initial: true) { before, presented in
                 show(presented, animated: before != presented)
             }

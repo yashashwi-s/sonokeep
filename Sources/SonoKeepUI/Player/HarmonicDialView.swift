@@ -6,6 +6,7 @@ import SonoKeepCore
 public struct HarmonicDialView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.skPalette) private var palette
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -105,7 +106,7 @@ public struct HarmonicDialView: View {
         WaveLInstrumentSurface.resolved(
             isDark: colorScheme == .dark,
             treatment: appState.studioAppearance.linerTreatment
-        )
+        ).themed(palette, appState.studioAppearance.linerTreatment)
     }
 
     private var face: WaveLMeterFaceFinish {

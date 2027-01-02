@@ -422,11 +422,12 @@ struct StudioSlotControl: View {
                     }
                 } label: {
                     HStack(spacing: 5) {
-                        Label(slot.content.displayName, systemImage: slot.content.systemImage)
-                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                        Text(slot.content.displayName).fontWeight(.semibold)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).opacity(0.7)
                     }
+                    .contentShape(Rectangle())
                 }
-                .menuStyle(.button).buttonStyle(.textLink)
+                .menuStyle(.button).buttonStyle(.plain)
                 .fixedSize()
                 .accessibilityLabel(index == 0 ? "Upper pane" : "Lower pane")
 

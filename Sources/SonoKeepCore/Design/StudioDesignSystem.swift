@@ -495,7 +495,7 @@ public struct StudioSurfacePalette: Codable, Sendable, Hashable {
                     canvas: StudioSRGB(hex: "#FAFAF9")!, surface: StudioSRGB(hex: "#FFFFFF")!,
                     sidebar: StudioSRGB(hex: "#F0F0EF")!, raised: StudioSRGB(hex: "#FFFFFF")!,
                     hairline: StudioSRGB(hex: "#DADAD8")!, text: StudioSRGB(hex: "#1C1C1C")!,
-                    detail: StudioSRGB(hex: "#545452")!, selection: StudioSRGB(hex: "#E3E3E1")!
+                    detail: StudioSRGB(hex: "#4E4E4C")!, selection: StudioSRGB(hex: "#E3E3E1")!
                 )
             case .paper:
                 return StudioSurfacePalette(

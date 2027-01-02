@@ -9,6 +9,7 @@ public struct DiscogsImportSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.skPalette) private var palette
     @Environment(\.displayScale) private var displayScale
 
     @State private var isDropTargeted: Bool = false
@@ -22,7 +23,7 @@ public struct DiscogsImportSheet: View {
         WaveLInstrumentSurface.resolved(
             isDark: colorScheme == .dark,
             treatment: appState.studioAppearance.linerTreatment
-        )
+        ).themed(palette, appState.studioAppearance.linerTreatment)
     }
 
     public var body: some View {

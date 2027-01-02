@@ -92,6 +92,7 @@ struct ArchiveEditionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var scale
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.skPalette) private var theme
     private let albums: [AlbumSummaryCardModel]?
     private let selectedID: String?
     private let review: YearInReviewReport?
@@ -119,7 +120,7 @@ struct ArchiveEditionSheet: View {
         self.review = review
     }
 
-    private var ref: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var ref: WaveKReferencePalette { .resolved(isDark: scheme == .dark).themed(theme.resolved) }
     private var previewing: Bool { options.treatment.isStudioPass && !state.hasStudioPassEntitlement }
     private var capacity: Int { options.requiredAlbumCount }
 

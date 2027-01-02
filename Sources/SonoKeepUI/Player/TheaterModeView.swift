@@ -78,7 +78,7 @@ struct TheaterModeView: View {
                     }
                 }
                 .focused($focused)
-                .tint(p.playerAccent)
+                .tint(p.ink)
                 .opacity(embedded || show ? 1 : 0).allowsHitTesting(embedded || show)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: show)
             }

@@ -239,7 +239,8 @@ final class MusicWorkspace: MusicRouting {
 struct MusicWorkspaceView: View {
     let workspace: MusicWorkspace
     @Environment(\.colorScheme) var scheme
-    var palette: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    @Environment(\.skPalette) private var theme
+    var palette: WaveKReferencePalette { .resolved(isDark: scheme == .dark).themed(theme.resolved) }
 
     var body: some View {
         if let page = workspace.page {
@@ -293,7 +294,7 @@ struct MusicWorkspaceView: View {
             .padding(24)
             .font(.system(size: 13))
             .foregroundStyle(palette.primaryInk.color)
-            .tint(palette.terracottaLow.color)
+            .tint(palette.primaryInk.color)
             .background(palette.instrumentPaper.color)
             .onDisappear { workspace.stopPreview() }
         }

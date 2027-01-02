@@ -271,6 +271,15 @@ public enum SKTokens {
             }
         }
 
+        /// Behind a chosen tab or filter, with `ink` on it. The accent colour is for the main action of a page and for what is switched on.
+        public var chosenFill: Color { ink.opacity(0.15) }
+
+        /// The same for the system's own segments, on which the system writes in white.
+        var chosenSegmentTint: Color {
+            resolved?.surfaces.detail.deepenedForWhiteText.color
+                ?? Color(nsColor: SKTokens.dynamicNSColor(light: NSColor(white: 0.42, alpha: 1), dark: NSColor(white: 0.36, alpha: 1)))
+        }
+
         /// Prominent button fill color with guaranteed >= 4.69:1 white-text contrast in both Light and Dark appearances.
         public var buttonFillColor: Color {
             if let resolved { return resolved.accent.fill.color }
@@ -811,6 +820,12 @@ private struct SKRowDensityKey: EnvironmentKey {
     static let defaultValue: SKRowDensity = .standard
 }
 
+private struct SegmentTint: ViewModifier {
+    @Environment(\.skPalette) private var palette
+    let color: StudioSRGB?
+    func body(content: Content) -> some View { content.tint(color.map(\.deepenedForWhiteText.color) ?? palette.chosenSegmentTint) }
+}
+
 private struct WhiteTextTint: ViewModifier {
     @Environment(\.skPalette) private var palette
     let color: StudioSRGB?
@@ -857,7 +872,7 @@ extension AccentToggle where Label == Text {
 /// The system draws white text on these two, so they need a deep enough colour. The window's own tint is a text
 /// colour, light in dark looks, where white on it can't be read. Pages with their own ink pass that in.
 extension View {
-    func segmentedSwitch(_ color: StudioSRGB? = nil) -> some View { pickerStyle(.segmented).modifier(WhiteTextTint(color: color)) }
+    func segmentedSwitch(_ color: StudioSRGB? = nil) -> some View { pickerStyle(.segmented).modifier(SegmentTint(color: color)) }
     /// Segments as wide as their words. Where the row has no room for them, a pop-up menu, so that no word is cut off in any language.
     func segmentsOrMenu() -> some View {
         ViewThatFits(in: .horizontal) {

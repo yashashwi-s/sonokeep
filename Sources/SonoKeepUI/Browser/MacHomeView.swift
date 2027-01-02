@@ -2,11 +2,13 @@ import SwiftUI
 import SonoKeepCore
 
 /// Customizable "Home / Listen Now" hub for SonoKeep on macOS.
-/// Made of covers and plain words: no cards, no symbols in coloured boxes. Everything keeps its size when a panel opens beside it.
+/// Covers and plain words, without coloured symbols. Everything keeps its size when a panel opens beside it.
 public struct MacHomeView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorSchemeContrast) private var contrast
 
     public enum ShelfID: String, CaseIterable, Identifiable, Codable {
         case continueListening
@@ -100,9 +102,21 @@ public struct MacHomeView: View {
         return visible
     }
 
+    private var timeOfDayGreeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<12: return String(localized: "Good morning")
+        case 12..<17: return String(localized: "Good afternoon")
+        case 17..<22: return String(localized: "Good evening")
+        default: return String(localized: "Late-night listening")
+        }
+    }
+
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 36) {
+            LazyVStack(alignment: .leading, spacing: 32) {
+                headerBanner
+
                 if appState.shouldShowEmptyLibrary {
                     emptyHint
                 } else if appState.allTracks.isEmpty || !hasLoadedOnce {
@@ -128,10 +142,9 @@ public struct MacHomeView: View {
                     ForEach(visibleShelves) { shelf in
                         shelfView(for: shelf)
                     }
-                    editButton
                 }
             }
-            .padding(28)
+            .padding(24)
         }
         .background(palette.background)
         .onAppear { recomputeShelves() }
@@ -149,23 +162,89 @@ public struct MacHomeView: View {
         }
     }
 
-    // MARK: - Words and buttons of the page
+    // MARK: - Editorial Header
 
-    /// At the end, as in Apple's own Home pages: the music comes first.
-    private var editButton: some View {
-        Button("Customize Home…") { showCustomizePopover.toggle() }
+    private var headerBanner: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 14) {
+                headerWords.fixedSize()
+                Spacer(minLength: 0)
+                headerButtons.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                headerWords
+                headerButtons.fixedSize()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                headerWords
+                headerButtons.labelStyle(.iconOnly)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var headerWords: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(timeOfDayGreeting)
+                .font(palette.headingFont(size: textSize.bodyFontSize + 15))
+                .foregroundStyle(palette.ink)
+            Text(headerSubtitle)
+                .font(SKTokens.bodyFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+        }
+    }
+
+    private var headerButtons: some View {
+        HStack(spacing: 8) {
+            Button {
+                appState.toggleWorkspaceComplexityMode()
+            } label: {
+                Label(
+                    appState.preferences.workspaceComplexityMode == .standard ? "Calm Mode" : "Studio Mode",
+                    systemImage: appState.preferences.workspaceComplexityMode == .standard ? "leaf" : "slider.horizontal.3"
+                )
+            }
             .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Switch between distraction-free Calm Mode and full Studio & Power Mode")
+
+            Button {
+                showCustomizePopover.toggle()
+            } label: {
+                Label("Customize Home", systemImage: "rectangle.stack")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Customize Home")
             .popover(isPresented: $showCustomizePopover, arrowEdge: .bottom) {
                 customizeShelvesPopover
                     .skThemedPresentation(appState: appState)
             }
+        }
     }
 
-    private func heading(_ title: String) -> some View {
-        Text(title)
-            .font(palette.headingFont(size: textSize.bodyFontSize + 4))
-            .foregroundStyle(palette.ink)
-            .accessibilityAddTraits(.isHeader)
+    private var headerSubtitle: String {
+        let count = max(appState.libraryStats.totalTracks, appState.allTracks.count)
+        let albums = appState.libraryStats.totalAlbums
+        if count == 0 {
+            return String(localized: "Add your local music folder to build a private, offline listening sanctuary.")
+        }
+        return String(localized: "\(count) local tracks across \(albums) albums · 100% offline & private")
+    }
+
+    private func heading(_ title: String, _ subtitle: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(palette.headingFont(size: textSize.bodyFontSize + 2))
+                .foregroundStyle(palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle {
+                Text(subtitle)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+            }
+        }
     }
 
     private var emptyHint: some View {
@@ -212,7 +291,6 @@ public struct MacHomeView: View {
             }
             .prominentButton()
             .padding(.top, 2)
-            editButton
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 48)
@@ -231,31 +309,31 @@ public struct MacHomeView: View {
             pinnedPlaylistsShelf
         case .jumpBackIn:
             if !jumpBackInAlbums.isEmpty {
-                albumShelf(shelf.title, jumpBackInAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Pick up right where you left off"), albums: jumpBackInAlbums)
             }
         case .unfinishedAlbums:
             if !unfinishedAlbums.isEmpty {
-                albumShelf(shelf.title, unfinishedAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Albums with tracks waiting for you"), albums: unfinishedAlbums)
             }
         case .forgottenGems:
             if !forgottenGemAlbums.isEmpty {
-                albumShelf(shelf.title, forgottenGemAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Loved records you haven’t spun lately"), albums: forgottenGemAlbums)
             }
         case .recentlyAdded:
             if !recentlyAddedAlbums.isEmpty {
-                albumShelf(shelf.title, recentlyAddedAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Fresh additions to your collection"), albums: recentlyAddedAlbums)
             }
         case .heavyRotation:
             if !heavyRotationAlbums.isEmpty {
-                albumShelf(shelf.title, heavyRotationAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Your most-played albums"), albums: heavyRotationAlbums)
             }
         case .onThisDay:
             if !onThisDayAlbums.isEmpty {
-                albumShelf(shelf.title, onThisDayAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Anniversaries & memories from this date"), albums: onThisDayAlbums)
             }
         case .hiResShowcase:
             if !hiResAlbums.isEmpty {
-                albumShelf(shelf.title, hiResAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "24-bit albums, high sample rates and DSD"), albums: hiResAlbums)
             }
         }
     }
@@ -268,47 +346,52 @@ public struct MacHomeView: View {
             let isCurrent = appState.currentTrack?.id == track.id
             let isPlayingNow = isCurrent && appState.playbackStatus == .playing
             let albumTracks = (heroAlbumTrackSourceID == track.id && !heroAlbumTracks.isEmpty) ? heroAlbumTracks : [track]
-            HStack(alignment: .bottom, spacing: 24) {
+            HStack(spacing: 16) {
                 CachedArtworkView(
                     hash: track.artworkHash,
                     fallbackPath: track.filePath,
-                    size: 176,
-                    cornerRadius: max(4, palette.coverRadius),
-                    fallbackTitle: track.album.isEmpty ? track.displayTitle : track.album,
-                    fallbackSubtitle: track.artistDisplay
+                    size: 112,
+                    cornerRadius: max(8, palette.coverRadius)
                 )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(track.displayTitle)
-                        .font(palette.headingFont(size: textSize.bodyFontSize + 13))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(isCurrent ? (isPlayingNow ? "NOW PLAYING" : "PAUSED") : "CONTINUE LISTENING")
+                        .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                        .foregroundStyle(palette.secondaryInk)
+                    let heroHeading = track.album.isEmpty
+                        ? (track.artistDisplay.isEmpty ? track.displayTitle : track.artistDisplay)
+                        : track.album
+                    Text(heroHeading)
+                        .font(palette.headingFont(size: textSize.bodyFontSize + 5))
                         .foregroundStyle(palette.ink)
-                        .lineLimit(2)
-                    let origin = [track.artistDisplay, track.album].filter { !$0.isEmpty }.joined(separator: " — ")
-                    if !origin.isEmpty {
-                        Text(origin)
-                            .font(.system(size: textSize.bodyFontSize + 2))
-                            .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(1)
-                    }
-                    Group {
+                        .lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(track.displayTitle).lineLimit(1)
                         if isCurrent {
                             HomeElapsedTime(progress: appState.playbackProgress)
                         } else if let position = track.resumePositionSeconds {
-                            HomeElapsedTime.Line(elapsed: position, duration: track.effectiveDurationSeconds)
+                            Text(SonoKeepFormatters.duration(position)).monospacedDigit().fixedSize()
                         }
                     }
-                    .padding(.top, 8)
+                    .font(SKTokens.bodyFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
 
                     // In a small window the two buttons after the first one show their symbols only.
                     ViewThatFits(in: .horizontal) {
                         heroButtons(track, albumTracks: albumTracks, isCurrent: isCurrent, isPlayingNow: isPlayingNow, words: true).fixedSize()
                         heroButtons(track, albumTracks: albumTracks, isCurrent: isCurrent, isPlayingNow: isPlayingNow, words: false)
                     }
-                    .padding(.top, 10)
+                    .padding(.top, 4)
                 }
 
-                Spacer(minLength: 0)
+                Spacer()
             }
+            .padding(16)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased))
+            )
         }
     }
 
@@ -350,15 +433,14 @@ public struct MacHomeView: View {
     // MARK: - Instant Local Mixes Strip
 
     private var instantMixesStrip: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             heading(ShelfID.instantMixes.title)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: HomeCover<EmptyView>.gap) {
-                    mixTile(.timeOfDay, timeOfDayMixTitle, String(localized: "Tuned to the hour · local mood & tempo"), startTimeOfDayMix)
-                    mixTile(.rediscover, String(localized: "Rediscover"), String(localized: "Loved & high-rated deep cuts"), startRediscoverMix)
-                    mixTile(.heavyRotation, String(localized: "Heavy Rotation"), String(localized: "Your top-played local favorites"), startHeavyRotationMix)
-                    mixTile(.hiRes, String(localized: "Hi-Res Showcase"), String(localized: "24-bit lossless & DSD tracks"), startHiResMix)
-                }
+            // Always the same size, so nothing grows or shrinks when a panel opens beside the page.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 216, maximum: 216), spacing: 12, alignment: .topLeading)], alignment: .leading, spacing: 12) {
+                mixTile(.timeOfDay, timeOfDayMixTitle, String(localized: "Tuned to the hour · local mood & tempo"), startTimeOfDayMix)
+                mixTile(.rediscover, String(localized: "Rediscover"), String(localized: "Loved & high-rated deep cuts"), startRediscoverMix)
+                mixTile(.heavyRotation, String(localized: "Heavy Rotation"), String(localized: "Your top-played local favorites"), startHeavyRotationMix)
+                mixTile(.hiRes, String(localized: "Hi-Res Showcase"), String(localized: "24-bit lossless & DSD tracks"), startHiResMix)
             }
         }
     }
@@ -374,16 +456,44 @@ public struct MacHomeView: View {
     }
 
     private func mixTile(_ mix: Mix, _ title: String, _ subtitle: String, _ action: @escaping () -> Void) -> some View {
-        HomeCover(title: title, subtitle: subtitle, subtitleLines: 2, play: action, open: action) {
-            MixCover(title: title, covers: mixCovers[mix] ?? [], size: HomeCover<EmptyView>.side, cornerRadius: max(4, palette.coverRadius))
+        let covers = mixCovers[mix] ?? []
+        return Button(action: action) {
+            HStack(alignment: .top, spacing: 10) {
+                if !covers.isEmpty {
+                    MixCover(title: title, covers: covers, size: 48, cornerRadius: 4)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                    // Always as high as two lines, so the tiles beside each other are equally high.
+                    Text(subtitle)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
+                        .lineLimit(2, reservesSpace: true)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "play.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(palette.secondaryInk)
+                    .padding(.top, 3)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(HomeTile())
         }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel("\(title). \(subtitle)")
     }
 
     // MARK: - Horizontal Album Shelf
 
-    private func albumShelf(_ title: String, _ albums: [AlbumCardModel]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            heading(title)
+    private func albumShelf(title: String, subtitle: String, albums: [AlbumCardModel]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            heading(title, subtitle)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: HomeCover<EmptyView>.gap) {
                     ForEach(albums) { card in
@@ -410,9 +520,7 @@ public struct MacHomeView: View {
                 hash: card.artworkHash,
                 fallbackPath: card.fallbackPath,
                 size: HomeCover<EmptyView>.side,
-                cornerRadius: max(4, palette.coverRadius),
-                fallbackTitle: card.title,
-                fallbackSubtitle: card.artist
+                cornerRadius: max(6, palette.coverRadius)
             )
         }
         .accessibilityAction(named: "Play Album") { Task { await appState.playTracks(card.tracks) } }
@@ -440,9 +548,9 @@ public struct MacHomeView: View {
         let smart = Array(appState.smartPlaylists.prefix(8))
         if !manual.isEmpty || !smart.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                heading(ShelfID.pinnedPlaylists.title)
+                heading(ShelfID.pinnedPlaylists.title, String(localized: "Jump straight into your manual collections and rule-based smart playlists"))
                 // Always the same width, so nothing grows or shrinks when a panel opens beside the page.
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 236, maximum: 236), spacing: 18, alignment: .leading)], alignment: .leading, spacing: 2) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 216, maximum: 216), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 12) {
                     ForEach(manual) { playlist in
                         HomePlaylistRow(title: playlist.name, detail: countText(playlist.trackIDs.count, "track"), symbol: "music.note.list") {
                             appState.destination = .manualPlaylist(playlist.id)
@@ -888,8 +996,8 @@ public struct MacHomeView: View {
 /// A cover with its words below: an album, or a mix. Play appears under the pointer, as in Music and Finder's galleries, so that
 /// a page of covers shows covers.
 private struct HomeCover<Art: View>: View {
-    static var side: CGFloat { 156 }
-    static var gap: CGFloat { 18 }
+    static var side: CGFloat { 148 }
+    static var gap: CGFloat { 14 }
 
     let title: String
     let subtitle: String
@@ -985,6 +1093,24 @@ struct MixCover: View {
     }
 }
 
+/// The ground of a tile, a little lighter under the pointer.
+private struct HomeTile: ViewModifier {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous)
+        content
+            .background(palette.ink.opacity(isHovered ? 0.05 : 0), in: shape)
+            .background(palette.surface, in: shape)
+            .overlay(shape.strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(displayScale: displayScale, increaseContrast: contrast == .increased)))
+            .contentShape(shape)
+            .onHover { isHovered = $0 }
+    }
+}
+
 private struct HomePlaylistRow: View {
     let title: String
     let detail: String
@@ -993,7 +1119,6 @@ private struct HomePlaylistRow: View {
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
-    @State private var isHovered = false
 
     var body: some View {
         Button(action: open) {
@@ -1014,15 +1139,12 @@ private struct HomePlaylistRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 7)
-            .padding(.horizontal, 8)
-            .background(palette.ink.opacity(isHovered ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(HomeTile())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, -8)
-        .frame(width: 236, alignment: .leading)
-        .onHover { isHovered = $0 }
         .help(title)
     }
 }
@@ -1032,32 +1154,8 @@ private struct HomeElapsedTime: View {
     @ObservedObject var progress: PlaybackProgressState
 
     var body: some View {
-        Line(elapsed: progress.currentTimeSeconds, duration: progress.durationSeconds)
-    }
-
-    /// How far the song is: a fine line, and the two times.
-    struct Line: View {
-        let elapsed: Double
-        let duration: Double
-        @Environment(\.skPalette) private var palette
-        @Environment(\.skTextSize) private var textSize
-
-        var body: some View {
-            HStack(spacing: 10) {
-                Text(SonoKeepFormatters.duration(elapsed)).fixedSize()
-                if duration > 0 {
-                    Capsule().fill(palette.hairline)
-                        .frame(width: 200, height: 3)
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(palette.secondaryInk)
-                                .frame(width: 200 * min(1, max(0, elapsed / duration)))
-                        }
-                        .accessibilityHidden(true)
-                    Text(SonoKeepFormatters.duration(duration)).fixedSize()
-                }
-            }
-            .font(SKTokens.captionFont(textSize).monospacedDigit())
-            .foregroundStyle(palette.secondaryInk)
-        }
+        Text(SonoKeepFormatters.duration(progress.currentTimeSeconds))
+            .monospacedDigit()
+            .fixedSize()
     }
 }

@@ -81,7 +81,9 @@ struct SessionLinesView: View {
     let page: MusicPage
     let ink: WaveKReferencePalette
     var journey: CreditJourney { page.lines }
-    var colors: [Color] { [ink.prussian.color, ink.terracottaLow.color, ink.celadonHigh.color, ink.oxblood.color] }
+    /// The theme's accent can be a blue like the first line.
+    private var lane: WaveKReferencePalette { .resolved(isDark: ink.primaryInk.r > 128) }
+    var colors: [Color] { [ink.prussian.color, lane.terracottaLow.color, ink.celadonHigh.color, ink.oxblood.color] }
     @State private var viewWidth: CGFloat = 900
     @State private var isFollowingThread: Bool = false
 

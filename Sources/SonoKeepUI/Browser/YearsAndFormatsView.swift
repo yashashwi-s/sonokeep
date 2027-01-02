@@ -211,9 +211,8 @@ public struct YearsAndDecadesView: View {
     }
 
     private func filterButton(label: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
-        let selectedFg = useMonoInverted ? palette.surface : palette.onFill
-        let selectedBg = useMonoInverted ? palette.ink : palette.buttonFillColor
+        let selectedFg = palette.ink
+        let selectedBg = palette.chosenFill
         return Button(action: action) {
             HStack(spacing: 4) {
                 Text(label)
@@ -816,9 +815,8 @@ public struct FormatsAndHiResView: View {
         dimmed: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        let useMonoInverted = (palette.preset == .studioMono && palette.accentColor == .system)
-        let selectedFg = useMonoInverted ? palette.surface : palette.onFill
-        let selectedBg = useMonoInverted ? palette.ink : palette.buttonFillColor
+        let selectedFg = palette.ink
+        let selectedBg = palette.chosenFill
         return Button(action: action) {
             HStack(spacing: 4) {
                 Text(title)

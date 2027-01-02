@@ -6,6 +6,7 @@ import SonoKeepCore
 public struct FlowStripView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.skPalette) private var palette
     @Environment(\.displayScale) private var displayScale
 
     /// Optional explicit tracks for previews or snapshot testing; defaults to active queue tracks.
@@ -28,7 +29,7 @@ public struct FlowStripView: View {
         WaveLInstrumentSurface.resolved(
             isDark: colorScheme == .dark,
             treatment: appState.studioAppearance.linerTreatment
-        )
+        ).themed(palette, appState.studioAppearance.linerTreatment)
     }
 
     /// The part of a queue the strip shows: a few songs back and what comes next. After "play" in All Tracks the queue
@@ -129,13 +130,8 @@ public struct FlowStripView: View {
                     }
                 } label: {
                     Text(isArrangingFlow ? "Arranging…" : "Arrange Queue by Flow")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(surface.paper)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(surface.accent.opacity((tracks.count < 2 || isArrangingFlow) ? 0.45 : 1.0))
                 }
-                .buttonStyle(.plain)
+                .controlSize(.small)
                 .disabled(tracks.count < 2 || isArrangingFlow)
                 .help("Reorder queue for smooth key, BPM, and energy transitions (Undoable)")
 
@@ -143,13 +139,8 @@ public struct FlowStripView: View {
                     Task { await writeTags() }
                 } label: {
                     Text("Write Key/BPM to Tags…")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(!hasAnalysis ? surface.secondaryInk.opacity(0.6) : surface.primaryInk)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .overlay(Rectangle().strokeBorder(surface.hairline, lineWidth: px))
                 }
-                .buttonStyle(.plain)
+                .controlSize(.small)
                 .disabled(!hasAnalysis)
                 .help("Writes tags only when you click here and Safe Tag Writing is on.")
             }

@@ -51,6 +51,19 @@ public struct WaveKReferencePalette: Sendable, Hashable {
     }
 }
 
+extension WaveKReferencePalette {
+    /// On the page of the chosen theme, and with its accent where a tool page marks what is chosen or playing.
+    public func themed(_ theme: ResolvedStudioPalette?) -> WaveKReferencePalette {
+        guard let theme else { return self }
+        let base = on(theme.surfaces.canvas), accent = theme.accent.foreground
+        guard accent.contrastRatio(against: base.instrumentPaper) >= 4.5 else { return base }
+        return WaveKReferencePalette(
+            instrumentPaper: base.instrumentPaper, primaryInk: base.primaryInk, secondaryInk: base.secondaryInk, terracottaLow: accent,
+            celadonHigh: base.celadonHigh, steelReference: base.steelReference, oxblood: base.oxblood, prussian: base.prussian
+        )
+    }
+}
+
 // MARK: - K1 Spectral Waveform Data & Layout Contract
 
 /// Per-bucket mean-square spectral energy across three Linkwitz–Riley 4th-order bands:

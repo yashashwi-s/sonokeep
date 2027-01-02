@@ -77,6 +77,18 @@ public struct WaveLInstrumentSurface: Sendable, Hashable {
     }
 }
 
+extension WaveLInstrumentSurface {
+    /// The colours of the chosen theme, unless a liner paper of the Studio Pass is chosen.
+    func themed(_ palette: SKTokens.Palette, _ treatment: StudioLinerTreatment) -> WaveLInstrumentSurface {
+        guard treatment == .standard else { return self }
+        return WaveLInstrumentSurface(
+            paper: palette.background, panelFill: palette.surface, hairline: palette.hairline, primaryInk: palette.ink,
+            secondaryInk: palette.secondaryInk, editionA: editionA, editionB: editionB, cut: cut, boost: boost, tolerance: tolerance,
+            accent: palette.accentText, isDarkSurface: isDarkSurface
+        )
+    }
+}
+
 /// Cosmetic meter face override for Wave L rulers and tuning dials (reuses `StudioMeterFace`, zero paid gating on data).
 public struct WaveLMeterFaceFinish: Sendable, Hashable {
     public let faceBackground: Color

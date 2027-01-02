@@ -52,6 +52,7 @@ private struct EQDeckConfiguration: Equatable {
 struct MasteringEQDeck: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.skPalette) private var theme
     @Environment(\.displayScale) private var scale
     @Binding var selected: UUID?
     @Binding var expanded: Bool
@@ -97,7 +98,7 @@ struct MasteringEQDeck: View {
     private var rate: Double { eq.sampleRate }
     private var protected: Bool { state.playbackEngine.protectedOutputDSPStatus.isBypassed || state.isABXBlindSessionActive }
     private var active: Bool { !protected && eq.isEnabled && state.activeAutoEQRoute.effectiveEQEnabled }
-    private var ref: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
+    private var ref: WaveKReferencePalette { .resolved(isDark: scheme == .dark).themed(theme.resolved) }
     private var displayed: [EQBand] { draft ?? bands }
     private var index: Int? { displayed.firstIndex { $0.id == selected } }
     private var transactionIdentity: EQEditTransactionIdentity {
@@ -168,13 +169,13 @@ struct MasteringEQDeck: View {
                 }.foregroundStyle(ref.steelReference.color).padding(.horizontal, 12)
             }
             Text(readout).font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(ref.terracottaLow.color).padding(.horizontal, 12).padding(.vertical, 8)
+                .foregroundStyle(index == nil ? ref.secondaryInk.color : ref.terracottaLow.color).padding(.horizontal, 12).padding(.vertical, 8)
         }
         .controlSize(.small).font(.system(size: 11, weight: .medium))
         .foregroundStyle(ref.primaryInk.color)
         .frame(minWidth: 420, maxWidth: .infinity)
-        .background(ref.instrumentPaper.color)
-        .overlay(Rectangle().strokeBorder(focused ? ref.terracottaLow.color : ref.secondaryInk.color, lineWidth: 1 / scale))
+        .background(ref.instrumentPaper.color, in: RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: SKTokens.cardRadius, style: .continuous).strokeBorder(focused ? ref.terracottaLow.color : theme.hairline, lineWidth: 1 / scale))
         .task(id: config) {
             guard !Task.isCancelled else { return }
             let result = await config.response()

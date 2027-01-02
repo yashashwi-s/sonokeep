@@ -105,6 +105,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     func bind(window: NSWindow, state: AppState) {
         windowStateMap.setObject(state, forKey: window)
         state.hostWindow = window
+        // The page's own colour reaches up to the top of the window, without a band in another grey.
+        window.titlebarAppearsTransparent = true
         if !trackedWindowStates.contains(state) {
             trackedWindowStates.add(state)
         }

@@ -8,6 +8,7 @@ struct ListeningFlightView: View {
     let add: (() -> Void)?
     let kept: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.skPalette) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var expanded = false
     @State private var selectedKey: String?
@@ -15,8 +16,8 @@ struct ListeningFlightView: View {
     @State private var isRetrying = false
     @State private var isStartingPlayback = false
     @State private var actionTask: Task<Void, Never>? = nil
-    var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark) }
-    var surface: WaveLInstrumentSurface { .resolved(isDark: scheme == .dark) }
+    var ink: WaveKReferencePalette { .resolved(isDark: scheme == .dark).themed(theme.resolved) }
+    var surface: WaveLInstrumentSurface { WaveLInstrumentSurface.resolved(isDark: scheme == .dark).themed(theme, .standard) }
     var names: [String] {
         [musicText("flight.compare", "Edition Compare"), musicText("flight.wave", "Waveform"),
          musicText("flight.eq", "Mastering EQ"), musicText("flight.reverse", "Reverse Sleeve"),
@@ -105,7 +106,7 @@ struct ListeningFlightView: View {
         }
         .frame(maxWidth: 392,alignment: .leading)
         .disabled(model.phase == .keeping)
-        .tint(ink.terracottaLow.color)
+        .tint(ink.primaryInk.color)
         .task { await model.prepare() }
         .onDisappear {
             actionTask?.cancel()

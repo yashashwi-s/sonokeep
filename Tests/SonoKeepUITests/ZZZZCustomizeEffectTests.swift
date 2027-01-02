@@ -139,7 +139,7 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
             XCTAssertGreaterThan(shown, 100, "\(name) changes nothing that can be seen")
             state.undoStudio()
             let after = try await look(robot, against: base) { $0 < 50 }
-            XCTAssertLessThan(after, 50, "\(name) stays after Undo")
+            XCTAssertLessThan(after, 50, "\(name) stays after Undo: \(place(base, robot.picture()))")
         }
         try await check("The coloured waveform") { $0.editLook { $0.waveformPresentation = .referenceSpectral } }
         try await check("Letters beside the songs") { $0.editWorkspace { $0.showAlphabetIndex = true } }
@@ -156,7 +156,7 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
             state.destination = .allTracks
         }
         defer { robot.close() }
-        await robot.show()
+        await robot.show(forPicture: true)
         await robot.settle(1)
         XCTAssertTrue(robot.state.manualPlaylists.isEmpty && robot.state.sources.isEmpty)
         let base = try grab(robot)
