@@ -31,6 +31,18 @@ public struct ClassicalBrowserView: View {
         var id: String { workName }
     }
 
+    private enum WorkListItem: Identifiable {
+        case header(id: String, workName: String, isFirst: Bool)
+        case recording(RecordingRowModel, workName: String)
+
+        var id: String {
+            switch self {
+            case .header(let id, _, _): return id
+            case .recording(let row, _): return row.id
+            }
+        }
+    }
+
     @State private var composerFilter: String = ""
     @State private var selectedComposer: String?
     @State private var selectedRecordingID: String?
@@ -42,9 +54,13 @@ public struct ClassicalBrowserView: View {
     @State private var workGroupsByComposer: [String: [WorkGroup]] = [:]
     @State private var activeComposer: String?
     @State private var activeWorkGroups: [WorkGroup] = []
+    @State private var activeWorkListItems: [WorkListItem] = []
+    @State private var activeFlatRecordings: [RecordingRowModel] = []
     @State private var activeRecording: RecordingRowModel?
     @State private var activeMovements: [Track] = []
     @State private var indexTask: Task<Void, Never>?
+    @State private var lastBuiltToken: TrackCollectionToken?
+    @State private var inFlightToken: TrackCollectionToken?
     @State private var movementsTask: Task<Void, Never>?
     @State private var actionTask: Task<Void, Never>?
 
@@ -132,8 +148,12 @@ public struct ClassicalBrowserView: View {
             applyComposerFilter()
         }
         .onDisappear {
+            if workGroupsByComposer.count > 100 {
+                LongLists.letGo(workGroupsByComposer)
+            }
             indexTask?.cancel()
             indexTask = nil
+            inFlightToken = nil
             movementsTask?.cancel()
             movementsTask = nil
             actionTask?.cancel()
@@ -293,17 +313,17 @@ public struct ClassicalBrowserView: View {
             Divider()
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(activeWorkGroups) { group in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(group.workName)
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(activeWorkListItems) { item in
+                        switch item {
+                        case .header(_, let workName, let isFirst):
+                            Text(workName)
                                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                                 .foregroundStyle(palette.ink)
                                 .padding(.horizontal, 4)
-
-                            ForEach(group.recordings) { row in
-                                recordingRowView(row: row, workName: group.workName)
-                            }
+                                .padding(.top, isFirst ? 0 : 6)
+                        case .recording(let row, let workName):
+                            recordingRowView(row: row, workName: workName)
                         }
                     }
                 }
@@ -470,6 +490,7 @@ public struct ClassicalBrowserView: View {
                     workButtons(summary, wordsForQueue: true).fixedSize()
                     workButtons(summary, wordsForQueue: false)
                 }
+                .measuredOnce()
             }
             .padding(12)
             .background(palette.background)
@@ -611,6 +632,7 @@ public struct ClassicalBrowserView: View {
             movementRowContent(track: track, mvtNum: mvtNum, mvtTitle: mvtTitle, isPlaying: isPlaying, showsFormat: true)
             movementRowContent(track: track, mvtNum: mvtNum, mvtTitle: mvtTitle, isPlaying: isPlaying, showsFormat: false)
         }
+        .measuredOnce()
     }
 
     private func movementRowContent(track: Track, mvtNum: Int, mvtTitle: String, isPlaying: Bool, showsFormat: Bool) -> some View {
@@ -708,36 +730,72 @@ public struct ClassicalBrowserView: View {
     // MARK: - Cached Index Builder
 
     private func rebuildClassicalIndex() {
-        indexTask?.cancel()
-        indexTask = nil
-
         // Until the list belongs to this page, it can still be that of a playlist, or empty.
         guard appState.isListReady else { return }
 
-        let displayed = appState.displayedTracks
-        let byID = appState.tracksByID
+        let token = tracksToken
+        if hasLoadedOnce, lastBuiltToken == token { return }
+        if indexTask != nil, inFlightToken == token { return }
 
-        if displayed.count <= 4_000 {
-            let baseWorks = appState.classicalWorks
-            let (composers, groupsMap) = Self.buildClassicalIndex(baseWorks: baseWorks, displayedTracks: displayed, tracksByID: byID)
+        indexTask?.cancel()
+        indexTask = nil
+
+        let displayed = appState.displayedTracks
+
+        if displayed.count <= 500 {
+            let (composers, groupsMap) = Self.buildClassicalIndexFromTracks(displayed)
+            let oldGroups = self.workGroupsByComposer
             self.allComposers = composers
             self.workGroupsByComposer = groupsMap
+            if oldGroups.count > 100 { LongLists.letGo(oldGroups) }
             self.hasLoadedOnce = true
+            self.lastBuiltToken = token
+            self.inFlightToken = nil
             applyComposerFilter()
             return
         }
 
+        inFlightToken = token
         indexTask = Task.detached(priority: .userInitiated) {
-            let baseWorks = LibraryDatabase.buildClassicalWorks(from: displayed)
-            let (composers, groupsMap) = Self.buildClassicalIndex(baseWorks: baseWorks, displayedTracks: displayed, tracksByID: byID)
+            let (composers, groupsMap) = Self.buildClassicalIndexFromTracks(displayed)
             guard !Task.isCancelled else { return }
             await MainActor.run {
+                let oldGroups = self.workGroupsByComposer
                 self.allComposers = composers
                 self.workGroupsByComposer = groupsMap
+                if oldGroups.count > 100 { LongLists.letGo(oldGroups) }
                 self.hasLoadedOnce = true
+                self.lastBuiltToken = token
+                self.inFlightToken = nil
+                self.indexTask = nil
                 self.applyComposerFilter()
             }
         }
+    }
+
+    internal nonisolated static func buildClassicalIndexFromTracks(
+        _ displayedTracks: [Track]
+    ) -> ([ComposerEntry], [String: [WorkGroup]]) {
+        var classicalTracks: [Track] = []
+        for track in displayedTracks {
+            let hasWork = !(track.work?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            if hasWork || !track.composers.isEmpty {
+                classicalTracks.append(track)
+            }
+        }
+        guard !classicalTracks.isEmpty else { return ([], [:]) }
+
+        var classicalByID: [UUID: Track] = [:]
+        classicalByID.reserveCapacity(classicalTracks.count)
+        for track in classicalTracks {
+            classicalByID[track.id] = track
+        }
+        let baseWorks = LibraryDatabase.buildClassicalWorks(from: classicalTracks)
+        return buildClassicalIndex(
+            baseWorks: baseWorks,
+            displayedTracks: classicalTracks,
+            tracksByID: classicalByID
+        )
     }
 
     private nonisolated static func inAlbumOrder(_ songs: [Track]) -> [Track] {
@@ -872,19 +930,30 @@ public struct ClassicalBrowserView: View {
             resolvedComposer = filteredComposers.first?.name
         }
         activeComposer = resolvedComposer
-        activeWorkGroups = resolvedComposer.flatMap { workGroupsByComposer[$0] } ?? []
+        let groups = resolvedComposer.flatMap { workGroupsByComposer[$0] } ?? []
+        activeWorkGroups = groups
+        var items: [WorkListItem] = []
+        var flat: [RecordingRowModel] = []
+        for (idx, group) in groups.enumerated() {
+            items.append(.header(id: "work-header-\(group.id)", workName: group.workName, isFirst: idx == 0))
+            for row in group.recordings {
+                items.append(.recording(row, workName: group.workName))
+                flat.append(row)
+            }
+        }
+        activeWorkListItems = items
+        activeFlatRecordings = flat
         refreshActiveRecording()
     }
 
     private func refreshActiveRecording() {
         movementsTask?.cancel()
         movementsTask = nil
-        let flat = activeWorkGroups.flatMap(\.recordings)
         let resolved: RecordingRowModel?
-        if let selID = selectedRecordingID, let match = flat.first(where: { $0.id == selID }) {
+        if let selID = selectedRecordingID, let match = activeFlatRecordings.first(where: { $0.id == selID }) {
             resolved = match
         } else {
-            resolved = flat.first
+            resolved = activeFlatRecordings.first
         }
         activeRecording = resolved
         if let resolved {

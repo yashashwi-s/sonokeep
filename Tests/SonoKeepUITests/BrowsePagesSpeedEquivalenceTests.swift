@@ -197,8 +197,8 @@ final class BrowsePagesSpeedEquivalenceTests: XCTestCase {
     }
 
     func testArtistsAndGenresAsyncDetailShowsAllTracksAndSelection() async throws {
-        let songs = (0..<260).map { idx in
-            let isFirst = idx < 130
+        let songs = (0..<440).map { idx in
+            let isFirst = idx < 220
             return Track(
                 filePath: "/Music/\(isFirst ? "Alpha" : "Beta")/\(idx).flac",
                 format: .flac,
@@ -216,14 +216,14 @@ final class BrowsePagesSpeedEquivalenceTests: XCTestCase {
 
         let artistsReady = await eventually {
             await robot.settle(0.05)
-            return robot.table?.numberOfRows == 130
+            return robot.table?.numberOfRows == 220
         }
         XCTAssertTrue(artistsReady, "ArtistsView must load all tracks for the active artist asynchronously")
 
         robot.state.destination = .genres
         let genresReady = await eventually {
             await robot.settle(0.05)
-            return robot.table?.numberOfRows == 130
+            return robot.table?.numberOfRows == 220
         }
         XCTAssertTrue(genresReady, "GenresView must load all tracks for the active genre asynchronously")
     }
@@ -471,5 +471,155 @@ final class BrowsePagesSpeedEquivalenceTests: XCTestCase {
         await settle(eagerHost, 0.1)
         let eagerY = try XCTUnwrap(tableOriginY(in: eagerHost))
         XCTAssertEqual(settledY, eagerY, accuracy: 1.0, "Staged and eager Formats header heights must match")
+    }
+
+    // MARK: - ClassicalBrowserView
+
+    func testClassicalIndexFromTracksMatchesReferenceAndFastPathsEmpty() {
+        let plainSongs = MacRobot.songs(100)
+        let (emptyComposers, emptyGroups) = ClassicalBrowserView.buildClassicalIndexFromTracks(plainSongs)
+        XCTAssertTrue(emptyComposers.isEmpty)
+        XCTAssertTrue(emptyGroups.isEmpty)
+
+        let classicalSongs: [Track] = [
+            Track(
+                filePath: "/Classical/Mahler/01.flac",
+                format: .flac,
+                sampleRate: 96_000,
+                bitDepth: 24,
+                durationSeconds: 610,
+                isLossless: true,
+                isHiRes: true,
+                artworkHash: "art-mahler",
+                title: "Trauermarsch",
+                album: "Symphony No. 5",
+                trackNumber: 1,
+                composers: ["Gustav Mahler"],
+                work: "Symphony No. 5 in C-sharp minor",
+                movement: "I. Trauermarsch",
+                movementNumber: 1,
+                conductors: ["Claudio Abbado"],
+                orchestra: "Berliner Philharmoniker"
+            ),
+            Track(
+                filePath: "/Classical/Mahler/02.flac",
+                format: .flac,
+                sampleRate: 96_000,
+                bitDepth: 24,
+                durationSeconds: 820,
+                isLossless: true,
+                isHiRes: true,
+                title: "Stürmisch bewegt",
+                album: "Symphony No. 5",
+                trackNumber: 2,
+                composers: ["Gustav Mahler"],
+                work: "Symphony No. 5 in C-sharp minor",
+                movement: "II. Stürmisch bewegt",
+                movementNumber: 2,
+                conductors: ["Claudio Abbado"],
+                orchestra: "Berliner Philharmoniker"
+            ),
+            Track(
+                filePath: "/Classical/Mozart/01.flac",
+                format: .flac,
+                durationSeconds: 300,
+                isLossless: true,
+                title: "Introitus",
+                album: "Requiem",
+                trackNumber: 1,
+                composers: ["Wolfgang Amadeus Mozart"],
+                work: "Requiem",
+                conductors: ["Karl Böhm"]
+            ),
+            Track(
+                filePath: "/Classical/Mozart/02.flac",
+                format: .flac,
+                durationSeconds: 240,
+                isLossless: true,
+                title: "Kyrie",
+                album: "Requiem",
+                trackNumber: 2,
+                composers: ["Wolfgang Amadeus Mozart"],
+                work: nil,
+                conductors: ["Karl Böhm"]
+            ),
+            Track(
+                filePath: "/Classical/Chopin/01.flac",
+                format: .flac,
+                durationSeconds: 210,
+                isLossless: true,
+                title: "Nocturne Op. 9 No. 2",
+                album: "Nocturnes",
+                trackNumber: 1,
+                composers: ["Frédéric Chopin"],
+                work: "   "
+            ),
+            Track(
+                filePath: "/Classical/Anon/01.flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Canon",
+                album: "Baroque Works",
+                trackNumber: 1,
+                composers: [],
+                work: "Canon in D"
+            )
+        ]
+
+        let mixed = plainSongs + classicalSongs
+        let byID = Dictionary(mixed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let refBase = LibraryDatabase.buildClassicalWorks(from: mixed)
+        let (expectedComposers, expectedGroups) = ClassicalBrowserView.buildClassicalIndex(
+            baseWorks: refBase,
+            displayedTracks: mixed,
+            tracksByID: byID
+        )
+        let (actualComposers, actualGroups) = ClassicalBrowserView.buildClassicalIndexFromTracks(mixed)
+
+        XCTAssertEqual(actualComposers, expectedComposers)
+        XCTAssertEqual(Set(actualGroups.keys), Set(expectedGroups.keys))
+        for composer in actualComposers.map(\.name) {
+            let act = actualGroups[composer] ?? []
+            let exp = expectedGroups[composer] ?? []
+            XCTAssertEqual(act.map(\.workName), exp.map(\.workName))
+            for (aGroup, eGroup) in zip(act, exp) {
+                XCTAssertEqual(aGroup.recordings.map(\.summary), eGroup.recordings.map(\.summary))
+                XCTAssertEqual(aGroup.recordings.map(\.artworkHash), eGroup.recordings.map(\.artworkHash))
+                XCTAssertEqual(aGroup.recordings.map(\.fallbackFilePath), eGroup.recordings.map(\.fallbackFilePath))
+                XCTAssertEqual(aGroup.recordings.map(\.isHiRes), eGroup.recordings.map(\.isHiRes))
+            }
+        }
+    }
+
+    func testClassicalBrowserViewAsyncBuildDisplaysComposers() async throws {
+        let nonClassical = MacRobot.songs(510)
+        let bachTracks = (1...3).map { mvt in
+            Track(
+                filePath: "/Classical/Bach/\(mvt).flac",
+                format: .flac,
+                durationSeconds: 180,
+                isLossless: true,
+                title: "Movement \(mvt)",
+                album: "Brandenburg Concertos",
+                trackNumber: mvt,
+                composers: ["Johann Sebastian Bach"],
+                work: "Brandenburg Concerto No. 3",
+                movement: "Movement \(mvt)",
+                movementNumber: mvt
+            )
+        }
+        let robot = try await MacRobot(tracks: nonClassical + bachTracks) { $0.destination = .classical }
+        defer { robot.close() }
+
+        let loaded = await eventually {
+            await robot.settle(0.05)
+            func left(_ table: NSTableView) -> CGFloat { table.convert(table.visibleRect, to: nil).minX }
+            let composerList = robot.views(NSTableView.self)
+                .filter { !($0 is SonoKeepNSTableView) }
+                .max { left($0) < left($1) }
+            return composerList?.numberOfRows == 1
+        }
+        XCTAssertTrue(loaded, "ClassicalBrowserView should populate composers asynchronously above 500 tracks")
     }
 }
