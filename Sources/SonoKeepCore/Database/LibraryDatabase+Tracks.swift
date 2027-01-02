@@ -4059,8 +4059,35 @@ extension LibraryDatabase {
         return try Self.rebuildLibraryStatsCache(handle)
     }
 
-    public func fetchLibraryStats() throws -> LibraryStats {
-        let stmt = try prepare("""
+    public nonisolated func fetchLibraryStats() async throws -> LibraryStats {
+        if let cached = try await performConcurrentRead({ handle in
+            try Self.readInitializedLibraryStats(using: handle)
+        }), let stats = cached {
+            return stats
+        }
+        return try await fetchLibraryStatsOnActor()
+    }
+
+    private func fetchLibraryStatsOnActor() throws -> LibraryStats {
+        let handle = try requireHandle()
+        if let stats = try Self.readInitializedLibraryStats(using: handle) {
+            return stats
+        }
+
+        do { return try rebuildLibraryStats() } catch {
+            // The totals can't be saved. That is no reason to show an empty library: they are counted for now.
+            let songs = try Self.countAllSongs(handle, orFail: false)
+            return LibraryStats(
+                totalTracks: songs.tracks, totalAlbums: songs.albumRefs.count, totalArtists: songs.artistRefs.count,
+                totalGenres: songs.genreRefs.count, totalDurationSeconds: songs.durationSeconds, totalBytes: songs.bytes,
+                hiResTrackCount: songs.hiRes, losslessTrackCount: songs.lossless, offlineTrackCount: songs.offline,
+                corruptTrackCount: songs.corrupt
+            )
+        }
+    }
+
+    private nonisolated static func readInitializedLibraryStats(using handle: OpaquePointer) throws -> LibraryStats? {
+        let stmt = try Self.prepare(handle, sql: """
         SELECT total_tracks, total_albums, total_artists, total_genres,
                total_duration_seconds, total_bytes, hires_track_count,
                lossless_track_count, offline_track_count, corrupt_track_count, initialized
@@ -4084,17 +4111,7 @@ extension LibraryDatabase {
                 corruptTrackCount: Self.columnInt(stmt, 9)
             )
         }
-
-        do { return try rebuildLibraryStats() } catch {
-            // The totals can't be saved. That is no reason to show an empty library: they are counted for now.
-            let songs = try Self.countAllSongs(try requireHandle(), orFail: false)
-            return LibraryStats(
-                totalTracks: songs.tracks, totalAlbums: songs.albumRefs.count, totalArtists: songs.artistRefs.count,
-                totalGenres: songs.genreRefs.count, totalDurationSeconds: songs.durationSeconds, totalBytes: songs.bytes,
-                hiResTrackCount: songs.hiRes, losslessTrackCount: songs.lossless, offlineTrackCount: songs.offline,
-                corruptTrackCount: songs.corrupt
-            )
-        }
+        return nil
     }
 
     public func fetchAlbums(tracks: [Track]? = nil) throws -> [AlbumSummary] {
@@ -4186,12 +4203,38 @@ extension LibraryDatabase {
     // MARK: - Indexed SQLite Album Summaries (50k–200k+ Track Scale)
 
     /// Aggregates albums directly inside SQLite via indexed `GROUP BY` without loading full `Track` structs into RAM.
-    public func fetchAlbumSummaries(
+    public nonisolated func fetchAlbumSummaries(
         filter: AlbumQueryFilter = AlbumQueryFilter(),
         sort: AlbumSortOrder = .albumArtist,
         search: String? = nil,
         limit: Int? = nil,
         offset: Int? = nil
+    ) async throws -> [AlbumSummaryRow] {
+        if let rows = try await performConcurrentRead({ handle in
+            try Self.fetchAlbumSummaries(using: handle, filter: filter, sort: sort, search: search, limit: limit, offset: offset)
+        }) {
+            return rows
+        }
+        return try await fetchAlbumSummariesOnActor(filter: filter, sort: sort, search: search, limit: limit, offset: offset)
+    }
+
+    private func fetchAlbumSummariesOnActor(
+        filter: AlbumQueryFilter,
+        sort: AlbumSortOrder,
+        search: String?,
+        limit: Int?,
+        offset: Int?
+    ) throws -> [AlbumSummaryRow] {
+        try Self.fetchAlbumSummaries(using: try requireHandle(), filter: filter, sort: sort, search: search, limit: limit, offset: offset)
+    }
+
+    private nonisolated static func fetchAlbumSummaries(
+        using handle: OpaquePointer,
+        filter: AlbumQueryFilter,
+        sort: AlbumSortOrder,
+        search: String?,
+        limit: Int?,
+        offset: Int?
     ) throws -> [AlbumSummaryRow] {
         var whereClauses: [String] = []
         var whereBinds: [(OpaquePointer, Int32) -> Void] = []
@@ -4320,7 +4363,7 @@ extension LibraryDatabase {
         }
         sql += ";"
 
-        let stmt = try prepare(sql)
+        let stmt = try Self.prepare(handle, sql: sql)
         defer { sqlite3_finalize(stmt) }
 
         var bindIdx: Int32 = 1
@@ -4333,7 +4376,6 @@ extension LibraryDatabase {
             bindIdx += 1
         }
 
-        let handle = try requireHandle()
         let wanted = min(safeOffset ?? 0, Int.max / 2)..<(min(safeOffset ?? 0, Int.max / 2) + min(safeLimit ?? .max, Int.max / 2))
         // An album that is put together has more songs than its parts, so in these orders it belongs somewhere else than its first part.
         let changesPlace = [.trackCount, .duration, .yearNewest, .dateAddedOldest].contains(sort)
@@ -4491,7 +4533,11 @@ extension LibraryDatabase {
     }
 
     /// The names as they are written in the library, for a query that tells spellings apart (see `fetchAlbumSummaries`).
-    private func storedSpellings(ofAlbum album: String, artists: [String]) throws -> (albums: [String], artists: [String]) {
+    private nonisolated static func storedSpellings(
+        using handle: OpaquePointer,
+        ofAlbum album: String,
+        artists: [String]
+    ) throws -> (albums: [String], artists: [String]) {
         func isPlain(_ name: String) -> Bool { name.utf8.allSatisfy { $0 < 0x80 } }
         guard !([album] + artists).allSatisfy(isPlain) else { return ([album], artists) }
         func key(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
@@ -4502,7 +4548,7 @@ extension LibraryDatabase {
         }
         // The index on albums has all capitals of A to Z in one place. Another letter is looked for where each of its forms
         // stands: reading the whole index took more than a tenth of a second for each album opened in a large Japanese or Russian library.
-        let stmt = try prepare("""
+        let stmt = try Self.prepare(handle, sql: """
         SELECT DISTINCT album COLLATE BINARY, album_artist_display COLLATE BINARY FROM tracks
         WHERE is_offline IN (0, 1) AND album COLLATE NOCASE \(isPlain(album) ? "= ?" : ">= ? AND album COLLATE NOCASE < ?");
         """)
@@ -4523,10 +4569,32 @@ extension LibraryDatabase {
 
     /// Fetches all tracks belonging to a specific `(album, albumArtist)` using the composite album index,
     /// ordered by disc number, track number, and title.
-    public func fetchTracksForAlbum(
+    public nonisolated func fetchTracksForAlbum(
         album: String,
         albumArtist: String,
         includeOffline: Bool = true
+    ) async throws -> [Track] {
+        if let tracks = try await performConcurrentRead({ handle in
+            try Self.fetchTracksForAlbum(using: handle, album: album, albumArtist: albumArtist, includeOffline: includeOffline)
+        }) {
+            return tracks
+        }
+        return try await fetchTracksForAlbumOnActor(album: album, albumArtist: albumArtist, includeOffline: includeOffline)
+    }
+
+    private func fetchTracksForAlbumOnActor(
+        album: String,
+        albumArtist: String,
+        includeOffline: Bool
+    ) throws -> [Track] {
+        try Self.fetchTracksForAlbum(using: try requireHandle(), album: album, albumArtist: albumArtist, includeOffline: includeOffline)
+    }
+
+    private nonisolated static func fetchTracksForAlbum(
+        using handle: OpaquePointer,
+        album: String,
+        albumArtist: String,
+        includeOffline: Bool
     ) throws -> [Track] {
         let offlineClause = includeOffline ? "t.is_offline IN (0, 1)" : "t.is_offline = 0"
         // `AlbumGrouper` writes these two names for tags that leave them out or shorten them.
@@ -4536,10 +4604,10 @@ extension LibraryDatabase {
         case "unknown artist": artists = ["Unknown Artist", ""]
         default: artists = [albumArtist]
         }
-        let names = try storedSpellings(ofAlbum: album, artists: artists)
+        let names = try Self.storedSpellings(using: handle, ofAlbum: album, artists: artists)
         func marks(_ values: [String]) -> String { values.map { _ in "?" }.joined(separator: ", ") }
 
-        let stmt = try prepare("""
+        let stmt = try Self.prepare(handle, sql: """
         SELECT \(Self.trackListSelectColumnsSQL)
         FROM tracks t
         WHERE \(offlineClause)

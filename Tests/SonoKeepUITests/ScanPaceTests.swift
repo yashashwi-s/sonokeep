@@ -292,4 +292,41 @@ final class ScanPaceTests: XCTestCase {
         state.applyDeletedTrackIDs([songs[0].id])
         XCTAssertFalse(state.hasClassicalTracks)
     }
+
+    /// Publishing a batch of new songs into a 10,000-song library appends directly without scanning all existing tracks,
+    /// while updating an existing song still replaces it in place.
+    func testPublishIncrementalScanBatchFastAppendAndInPlaceUpdate() async {
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let initial = MacRobot.songs(10_000)
+        state.applyUpsertedTracks(initial)
+        await state.finishMakingLists()
+
+        state.isScanning = true
+        let added = (0..<500).map { i in
+            Track(filePath: "/New/\(i).wav", format: .wav, title: "New \(i)", artists: ["New Artist"], album: "New Album")
+        }
+        let t0 = CFAbsoluteTimeGetCurrent()
+        state.publishIncrementalScanBatch(added, refreshedStats: nil, isFirstPlayableBatch: false)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1_000.0
+        state.isScanning = false
+        await state.finishMakingLists()
+
+        XCTAssertEqual(state.allTracks.count, 10_500)
+        XCTAssertEqual(state.tracksByID.count, 10_500)
+        XCTAssertEqual(state.displayedTracks.count, 10_500)
+        XCTAssertLessThan(elapsedMs, 50.0, "Appending 500 new scan tracks took \(elapsedMs) ms on main thread")
+
+        // Mixed batch: update an existing track AND add a new one -> existing must be replaced in place (no duplicate).
+        var updated = initial[42]
+        updated.title = "Renamed Track 42"
+        let extra = Track(filePath: "/Extra/1.wav", format: .wav, title: "Extra 1", artists: ["A"], album: "B")
+        state.publishIncrementalScanBatch([updated, extra], refreshedStats: nil, isFirstPlayableBatch: false)
+        await state.finishMakingLists()
+
+        XCTAssertEqual(state.allTracks.count, 10_501)
+        XCTAssertEqual(state.tracksByID[updated.id]?.title, "Renamed Track 42")
+        XCTAssertEqual(state.allTracks.filter { $0.id == updated.id }.map(\.title), ["Renamed Track 42"])
+        XCTAssertEqual(state.tracksByID[extra.id]?.title, "Extra 1")
+    }
 }

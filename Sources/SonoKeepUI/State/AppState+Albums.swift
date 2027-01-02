@@ -291,7 +291,7 @@ public final class AlbumGridViewModel: ObservableObject {
     public static let defaultRenderBatchSize: Int = 240
     public static let maxCachedExpandedAlbums: Int = 24
 
-    private static let editionSuffixRegex: NSRegularExpression? = try? NSRegularExpression(
+    private nonisolated static let editionSuffixRegex: NSRegularExpression? = try? NSRegularExpression(
         pattern: #"\s*[\(\[](?:deluxe|expanded|remaster(?:ed)?|anniversary|special|collector'?s?|super deluxe|bonus|mono|stereo|sacd|mfsl|mofi|uhqcd|shm-cd|japan(?:ese)?|24[- ]?bit|hi[- ]?res|edition|version|\d{4}\s+remaster)[^\)\]]*[\)\]]"#,
         options: [.caseInsensitive]
     )
@@ -382,7 +382,7 @@ public final class AlbumGridViewModel: ObservableObject {
         return (groupKey, editions)
     }
 
-    private static func normalizedEditionBaseTitle(_ rawTitle: String) -> String {
+    private nonisolated static func normalizedEditionBaseTitle(_ rawTitle: String) -> String {
         let strippedDisc = AlbumGrouper.stripDiscSuffix(from: rawTitle).baseTitle
         var s = strippedDisc
         if let regex = editionSuffixRegex {
@@ -392,13 +392,20 @@ public final class AlbumGridViewModel: ObservableObject {
         return AlbumGrouper.normalizeGroupingToken(s.isEmpty ? strippedDisc : s)
     }
 
-    private func recomputeDisplayedAlbumEntries() {
+    private struct DisplayedAlbumEntries: Sendable {
+        let entries: [CollapsedAlbumEntry]
+        let displayedAlbums: [AlbumSummaryCardModel]
+        let editionsByID: [String: [AlbumSummaryCardModel]]
+        let groupKeyByID: [String: String]
+    }
+
+    private nonisolated static func computeDisplayedAlbumEntries(
+        for albums: [AlbumSummaryCardModel],
+        collapseEditions: Bool,
+        selectedEditionByGroupKey: [String: String]
+    ) -> DisplayedAlbumEntries {
         if !collapseEditions {
-            displayedAlbums = albums
-            if !displayedAlbumEntries.isEmpty { displayedAlbumEntries = [] }
-            if !displayedEditionsByID.isEmpty { displayedEditionsByID = [:] }
-            if !displayedGroupKeyByID.isEmpty { displayedGroupKeyByID = [:] }
-            return
+            return DisplayedAlbumEntries(entries: [], displayedAlbums: albums, editionsByID: [:], groupKeyByID: [:])
         }
 
         var buckets: [String: [AlbumSummaryCardModel]] = [:]
@@ -407,7 +414,7 @@ public final class AlbumGridViewModel: ObservableObject {
         order.reserveCapacity(albums.count)
         for album in albums {
             let artistKey = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
-            let baseTitle = Self.normalizedEditionBaseTitle(album.album)
+            let baseTitle = normalizedEditionBaseTitle(album.album)
             let key = "\(artistKey)|\(baseTitle)"
             if buckets[key] == nil {
                 order.append(key)
@@ -445,10 +452,35 @@ public final class AlbumGridViewModel: ObservableObject {
             }
         }
 
-        displayedAlbumEntries = entries
-        displayedAlbums = primaries
-        displayedEditionsByID = editionsMap
-        displayedGroupKeyByID = groupKeyMap
+        return DisplayedAlbumEntries(
+            entries: entries,
+            displayedAlbums: primaries,
+            editionsByID: editionsMap,
+            groupKeyByID: groupKeyMap
+        )
+    }
+
+    private func applyDisplayedAlbumEntries(_ computed: DisplayedAlbumEntries) {
+        if !computed.entries.isEmpty || !displayedAlbumEntries.isEmpty {
+            displayedAlbumEntries = computed.entries
+        }
+        displayedAlbums = computed.displayedAlbums
+        if !computed.editionsByID.isEmpty || !displayedEditionsByID.isEmpty {
+            displayedEditionsByID = computed.editionsByID
+        }
+        if !computed.groupKeyByID.isEmpty || !displayedGroupKeyByID.isEmpty {
+            displayedGroupKeyByID = computed.groupKeyByID
+        }
+    }
+
+    private func recomputeDisplayedAlbumEntries() {
+        applyDisplayedAlbumEntries(
+            Self.computeDisplayedAlbumEntries(
+                for: albums,
+                collapseEditions: collapseEditions,
+                selectedEditionByGroupKey: selectedEditionByGroupKey
+            )
+        )
     }
 
     /// Cancels any in-flight refresh or album-detail task.
@@ -533,7 +565,16 @@ public final class AlbumGridViewModel: ObservableObject {
             )) ?? []
             return rows.map(AlbumSummaryCardModel.init(row:))
         }
-        let all = buildSmallLibraryAlbums(appState: appState, query: query).albums
+        let tracksSnapshot = appState.displayedTracks
+        let appSearch = appState.searchQuery
+        let all: [AlbumSummaryCardModel]
+        if tracksSnapshot.count > 250 {
+            all = await Task.detached(priority: .userInitiated) {
+                Self.buildSmallLibraryAlbums(tracks: tracksSnapshot, appSearchQuery: appSearch, query: query).albums
+            }.value
+        } else {
+            all = Self.buildSmallLibraryAlbums(tracks: tracksSnapshot, appSearchQuery: appSearch, query: query).albums
+        }
         let start = max(0, min(offset, all.count))
         let end = max(start, min(start + limit, all.count))
         return Array(all[start..<end])
@@ -803,17 +844,12 @@ public final class AlbumGridViewModel: ObservableObject {
 
             guard !Task.isCancelled, refreshGeneration == gen else { return }
 
-            let cards = fetchedRows.map(AlbumSummaryCardModel.init(row:))
-            let typeCounts: [AlbumTypeCount]
-            if query.selectedTypes.isEmpty {
-                typeCounts = Self.computeTypeCounts(from: cards)
-                cachedTypeCountsKey = typeCacheKey
-                cachedUnfilteredTypeCounts = typeCounts
-            } else if cachedTypeCountsKey == typeCacheKey {
-                typeCounts = cachedUnfilteredTypeCounts
-            } else {
+            let capturedCollapse = collapseEditions
+            let capturedSelected = selectedEditionByGroupKey
+            let needsUnfilteredCounts = !query.selectedTypes.isEmpty && cachedTypeCountsKey != typeCacheKey
+            let unfilteredRows: [AlbumSummaryRow]?
+            if needsUnfilteredCounts {
                 // Compute unfiltered type counts once so the Type filter menu still lists sibling types.
-                let unfilteredRows: [AlbumSummaryRow]
                 if query.trimmedSearch.isEmpty {
                     unfilteredRows = (try? await db.fetchAlbumSummaries(
                         filter: query.makeAlbumQueryFilter(includeReleaseTypes: false), sort: sortOrder
@@ -822,9 +858,57 @@ public final class AlbumGridViewModel: ObservableObject {
                     unfilteredRows = (try? await albumsFound(by: query, includeReleaseTypes: false, appState: appState)) ?? fetchedRows
                 }
                 guard !Task.isCancelled, refreshGeneration == gen else { return }
-                typeCounts = Self.computeTypeCounts(from: unfilteredRows.map(AlbumSummaryCardModel.init(row:)))
+            } else {
+                unfilteredRows = nil
+            }
+
+            let mapped: (cards: [AlbumSummaryCardModel], typeCounts: [AlbumTypeCount]?, collapsed: DisplayedAlbumEntries)
+            if fetchedRows.count > 100 || capturedCollapse {
+                let computeCountsFromCards = query.selectedTypes.isEmpty
+                mapped = await Task.detached(priority: .userInitiated) {
+                    let cards = fetchedRows.map(AlbumSummaryCardModel.init(row:))
+                    let counts: [AlbumTypeCount]?
+                    if computeCountsFromCards {
+                        counts = Self.computeTypeCounts(from: cards)
+                    } else if let unfilteredRows {
+                        counts = Self.computeTypeCounts(from: unfilteredRows.map(AlbumSummaryCardModel.init(row:)))
+                    } else {
+                        counts = nil
+                    }
+                    let collapsed = Self.computeDisplayedAlbumEntries(
+                        for: cards,
+                        collapseEditions: capturedCollapse,
+                        selectedEditionByGroupKey: capturedSelected
+                    )
+                    return (cards, counts, collapsed)
+                }.value
+                guard !Task.isCancelled, refreshGeneration == gen else { return }
+            } else {
+                let cards = fetchedRows.map(AlbumSummaryCardModel.init(row:))
+                let counts: [AlbumTypeCount]?
+                if query.selectedTypes.isEmpty {
+                    counts = Self.computeTypeCounts(from: cards)
+                } else if let unfilteredRows {
+                    counts = Self.computeTypeCounts(from: unfilteredRows.map(AlbumSummaryCardModel.init(row:)))
+                } else {
+                    counts = nil
+                }
+                let collapsed = Self.computeDisplayedAlbumEntries(
+                    for: cards,
+                    collapseEditions: capturedCollapse,
+                    selectedEditionByGroupKey: capturedSelected
+                )
+                mapped = (cards, counts, collapsed)
+            }
+
+            let cards = mapped.cards
+            let typeCounts: [AlbumTypeCount]
+            if let computed = mapped.typeCounts {
+                typeCounts = computed
                 cachedTypeCountsKey = typeCacheKey
-                cachedUnfilteredTypeCounts = typeCounts
+                cachedUnfilteredTypeCounts = computed
+            } else {
+                typeCounts = cachedUnfilteredTypeCounts
             }
 
             // Published together with the albums so the shelf never pushes the grid down later.
@@ -834,7 +918,11 @@ public final class AlbumGridViewModel: ObservableObject {
             albums = cards
             loadedQuery = query
             loadGeneration &+= 1
-            recomputeDisplayedAlbumEntries()
+            if collapseEditions == capturedCollapse && selectedEditionByGroupKey == capturedSelected {
+                applyDisplayedAlbumEntries(mapped.collapsed)
+            } else {
+                recomputeDisplayedAlbumEntries()
+            }
             presentTypeCounts = typeCounts
             anniversaries = foundAnniversaries
             renderedCount = min(cards.count, max(Self.defaultRenderBatchSize, min(renderedCount, cards.count)))
@@ -856,14 +944,54 @@ public final class AlbumGridViewModel: ObservableObject {
             return
         }
 
-        // Small-library instant in-memory path
-        let foundAnniversaries = await anniversariesTask(for: appState)?.value ?? []
+        // Small-library in-memory path: keep tiny libraries instant and move larger grouping/classification/sorting off main.
+        let pendingAnniversaries = anniversariesTask(for: appState)
+        let tracksSnapshot = appState.displayedTracks
+        let appSearch = appState.searchQuery
+        let capturedCollapse = collapseEditions
+        let capturedSelected = selectedEditionByGroupKey
+
+        let built: (albums: [AlbumSummaryCardModel], typeCounts: [AlbumTypeCount], collapsed: DisplayedAlbumEntries)
+        if tracksSnapshot.count > 250 {
+            built = await Task.detached(priority: .userInitiated) {
+                let result = Self.buildSmallLibraryAlbums(
+                    tracks: tracksSnapshot,
+                    appSearchQuery: appSearch,
+                    query: query
+                )
+                let collapsed = Self.computeDisplayedAlbumEntries(
+                    for: result.albums,
+                    collapseEditions: capturedCollapse,
+                    selectedEditionByGroupKey: capturedSelected
+                )
+                return (result.albums, result.typeCounts, collapsed)
+            }.value
+            guard !Task.isCancelled, refreshGeneration == gen else { return }
+        } else {
+            let result = Self.buildSmallLibraryAlbums(
+                tracks: tracksSnapshot,
+                appSearchQuery: appSearch,
+                query: query
+            )
+            let collapsed = Self.computeDisplayedAlbumEntries(
+                for: result.albums,
+                collapseEditions: capturedCollapse,
+                selectedEditionByGroupKey: capturedSelected
+            )
+            built = (result.albums, result.typeCounts, collapsed)
+        }
+
+        let foundAnniversaries = await pendingAnniversaries?.value ?? []
         guard !Task.isCancelled, refreshGeneration == gen else { return }
-        let built = buildSmallLibraryAlbums(appState: appState, query: query)
+
         albums = built.albums
         loadedQuery = query
         loadGeneration &+= 1
-        recomputeDisplayedAlbumEntries()
+        if collapseEditions == capturedCollapse && selectedEditionByGroupKey == capturedSelected {
+            applyDisplayedAlbumEntries(built.collapsed)
+        } else {
+            recomputeDisplayedAlbumEntries()
+        }
         presentTypeCounts = built.typeCounts
         anniversaries = foundAnniversaries
         renderedCount = built.albums.count
@@ -903,13 +1031,19 @@ public final class AlbumGridViewModel: ObservableObject {
         return task
     }
 
-    private func buildSmallLibraryAlbums(
-        appState: AppState,
+    private nonisolated static func buildSmallLibraryAlbums(
+        tracks: [Track],
+        appSearchQuery: String,
         query: AlbumGridQueryState
     ) -> (albums: [AlbumSummaryCardModel], typeCounts: [AlbumTypeCount]) {
-        let summaries = appState.albums
+        let summaries = LibraryDatabase.buildAlbums(from: tracks)
+        var tracksByID: [UUID: Track] = [:]
+        tracksByID.reserveCapacity(tracks.count)
+        for track in tracks {
+            tracksByID[track.id] = track
+        }
         let trimmedSearch = query.trimmedSearch.lowercased()
-        let appTrimmedSearch = appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let appTrimmedSearch = appSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let needsExplicitSearchFilter = !trimmedSearch.isEmpty && trimmedSearch != appTrimmedSearch
 
         var cards: [AlbumSummaryCardModel] = []
@@ -923,7 +1057,7 @@ public final class AlbumGridViewModel: ObservableObject {
                 if !matchesAlbum && !matchesArtist { continue }
             }
 
-            let albumTracks = summary.trackIDs.compactMap { appState.tracksByID[$0] }
+            let albumTracks = summary.trackIDs.compactMap { tracksByID[$0] }
             let kind = albumTracks.isEmpty
                 ? AlbumTypeClassifier.classify(summary: summary)
                 : AlbumTypeClassifier.classify(tracks: albumTracks)
@@ -982,7 +1116,7 @@ public final class AlbumGridViewModel: ObservableObject {
         return (cards, presentCounts)
     }
 
-    private static func computeTypeCounts(from cards: [AlbumSummaryCardModel]) -> [AlbumTypeCount] {
+    private nonisolated static func computeTypeCounts(from cards: [AlbumSummaryCardModel]) -> [AlbumTypeCount] {
         var counts: [AlbumType: Int] = [:]
         for card in cards {
             counts[card.releaseType, default: 0] += 1
