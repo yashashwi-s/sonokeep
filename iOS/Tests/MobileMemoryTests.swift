@@ -280,6 +280,8 @@ final class MobileMemoryTests: XCTestCase {
             place = index
         }
         store.play(list[1], among: [UUID()] + list.map(\.id))
+        let isPlayed = await eventually { !played.isEmpty }
+        XCTAssertTrue(isPlayed)
         XCTAssertEqual(played.map(\.id), list.map(\.id))
         XCTAssertEqual(place, 1)
     }
