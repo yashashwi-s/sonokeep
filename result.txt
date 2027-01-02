@@ -1,0 +1,82 @@
+mac: build success, tests failure
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.023 (0.024) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.161 (0.161) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.277 (0.278) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.577 (1.578) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.847 (1.847) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.710 (2.710) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 5.757 (5.758) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 8.089 (8.090) seconds
+	 Executed 21 tests, with 0 failures (0 unexpected) in 16.802 (16.805) seconds
+	 Executed 21 tests, with 0 failures (0 unexpected) in 4.743 (4.749) seconds
+	 Executed 22 tests, with 0 failures (0 unexpected) in 0.390 (0.393) seconds
+	 Executed 23 tests, with 0 failures (0 unexpected) in 0.465 (0.473) seconds
+	 Executed 23 tests, with 0 failures (0 unexpected) in 6.815 (6.819) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.028 (0.029) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.037 (0.038) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.038 (0.040) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.047 (0.047) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.057 (0.058) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.076 (0.076) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.152 (0.153) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.228 (0.228) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.246 (0.247) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.507 (0.508) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.597 (0.597) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 2.598 (2.600) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 3.121 (3.122) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 39.303 (39.304) seconds
+	 Executed 37 tests, with 0 failures (0 unexpected) in 7.279 (7.287) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.024 (0.025) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.032 (0.033) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.036 (0.037) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.039 (0.039) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.098 (0.099) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.355 (0.356) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.356 (0.357) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.761 (0.762) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.825 (0.826) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.892 (0.893) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.110 (1.111) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.317 (1.318) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 33.566 (33.567) seconds
+	 Executed 47 tests, with 0 failures (0 unexpected) in 11.633 (11.642) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.023 (0.024) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.041 (0.042) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.044 (0.045) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 13.381 (13.382) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 3.055 (3.055) seconds
+	 Executed 5 tests, with 1 test skipped and 0 failures (0 unexpected) in 2.875 (2.876) seconds
+	 Executed 51 tests, with 0 failures (0 unexpected) in 7.333 (7.343) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.005 (0.006) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.025 (0.026) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.029 (0.030) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.049 (0.050) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.072 (0.073) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.103 (0.105) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.200 (0.201) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.326 (0.327) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 11.536 (11.538) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.734 (2.735) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 21.846 (21.848) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.593 (0.594) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.006 (0.007) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.110 (0.111) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 1.027 (1.029) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 9.994 (9.996) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.275 (1.277) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.614 (1.616) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 29.932 (29.934) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.507 (3.508) seconds
+zprobe: error: click change equalizer preset: median 101 ms, worst 128 ms
+zprobe: error: click equalizer on/off: median 86 ms, worst 109 ms
+zprobe: error: click idle pass: median 0 ms, worst 1 ms
+zprobe: error: click open equalizer popover: median 136 ms, worst 174 ms
+zprobe: error: click play another song: median 76 ms, worst 92 ms
+zprobe: error: click select everything: median 79 ms, worst 160 ms
+zprobe: error: click show new ratings on 3,000 songs: median 162 ms, worst 167 ms
+zprobe: error: click volume step: median 73 ms, worst 87 ms
+No crash report was written: the tests failed without a crash.
