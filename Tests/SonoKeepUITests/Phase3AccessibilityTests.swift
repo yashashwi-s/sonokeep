@@ -9,6 +9,8 @@ final class Phase3AccessibilityTests: XCTestCase {
     private var tempDir: URL!
 
     override func setUp() async throws {
+        // Right after a letter was typed, by the tests before these, a space belongs to the name of a song.
+        while PageKeyboard.isTypingAName { try await Task.sleep(for: .milliseconds(50)) }
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("SonoKeep-P3A11yTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -66,11 +68,6 @@ final class Phase3AccessibilityTests: XCTestCase {
         let l1 = relativeLuminance(fgRGB)
         let l2 = relativeLuminance(bgRGB)
         return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-    }
-
-    /// Right after a letter was typed, by the tests before these, a space belongs to the name of a song.
-    override func setUp() async throws {
-        while PageKeyboard.isTypingAName { try await Task.sleep(for: .milliseconds(50)) }
     }
 
     private func makeTestWindow() -> NSWindow {
