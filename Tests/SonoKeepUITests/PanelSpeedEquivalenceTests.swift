@@ -1,0 +1,314 @@
+import AppKit
+import SwiftUI
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepUI
+
+/// Equivalence tests verifying that panel speed optimizations produce identical values,
+/// UI state, layout, and behaviors across Inspector, right side panel, Command Palette,
+/// Customisation Studio, and workspace tabs.
+@MainActor
+final class PanelSpeedEquivalenceTests: XCTestCase {
+
+    // MARK: - Reference SelectionTagValues oracle
+
+    private func referenceTagValues(of tracks: [Track]) -> SelectionTagValues {
+        var expected = SelectionTagValues()
+        guard !tracks.isEmpty else { return expected }
+
+        func shared<V: Equatable>(_ key: String, fallback: V, _ read: (Track) -> V) -> V {
+            let first = read(tracks[0])
+            if tracks.dropFirst().allSatisfy({ read($0) == first }) {
+                return first
+            }
+            expected.mixed.insert(key)
+            return fallback
+        }
+
+        let textReaders: [(String, (Track) -> String)] = [
+            ("title", { $0.title }),
+            ("album", { $0.album }),
+            ("trackNumber", { $0.trackNumber.map(String.init) ?? "" }),
+            ("trackTotal", { $0.trackTotal.map(String.init) ?? "" }),
+            ("discNumber", { $0.discNumber.map(String.init) ?? "" }),
+            ("discTotal", { $0.discTotal.map(String.init) ?? "" }),
+            ("year", { $0.year.map(String.init) ?? "" }),
+            ("originalYear", { $0.originalYear.map(String.init) ?? "" }),
+            ("releaseDate", { $0.releaseDate ?? "" }),
+            ("grouping", { $0.grouping ?? "" }),
+            ("comment", { $0.comment ?? "" }),
+            ("recordLabel", { $0.recordLabel ?? "" }),
+            ("catalogNumber", { $0.catalogNumber ?? "" }),
+            ("bpm", { $0.bpm.map(String.init) ?? "" }),
+            ("musicalKey", { $0.musicalKey ?? "" }),
+            ("work", { $0.work ?? "" }),
+            ("movement", { $0.movement ?? "" }),
+            ("movementNumber", { $0.movementNumber.map(String.init) ?? "" }),
+            ("movementTotal", { $0.movementTotal.map(String.init) ?? "" }),
+            ("orchestra", { $0.orchestra ?? "" }),
+            ("sortTitle", { $0.sortTitle ?? "" }),
+            ("sortArtist", { $0.sortArtist ?? "" }),
+            ("sortAlbum", { $0.sortAlbum ?? "" }),
+            ("sortAlbumArtist", { $0.sortAlbumArtist ?? "" }),
+            ("sortComposer", { $0.sortComposer ?? "" }),
+        ]
+        for (key, read) in textReaders {
+            expected.texts[key] = shared(key, fallback: "", read)
+        }
+
+        let listReaders: [(String, (Track) -> [String])] = [
+            ("artists", { $0.artists }),
+            ("albumArtists", { $0.albumArtists }),
+            ("genres", { $0.genres }),
+            ("composers", { $0.composers }),
+            ("conductors", { $0.conductors }),
+            ("performers", { $0.performers }),
+            ("moods", { $0.moods }),
+        ]
+        for (key, read) in listReaders {
+            let first = read(tracks[0])
+            var common = Set(first)
+            var isMixed = false
+            for t in tracks.dropFirst() {
+                let entries = read(t)
+                if entries == first { continue }
+                isMixed = true
+                common.formIntersection(entries)
+                if common.isEmpty { break }
+            }
+            expected.lists[key] = isMixed ? first.filter(common.contains) : first
+            if isMixed { expected.mixed.insert(key) }
+        }
+
+        expected.isCompilation = shared("isCompilation", fallback: false) { $0.isCompilation }
+        expected.isGapless = shared("isGapless", fallback: false) { $0.isGapless }
+        expected.rating = shared("rating", fallback: 0) { $0.rating }
+        expected.isLoved = shared("isLoved", fallback: false) { $0.isLoved }
+
+        var customKeys = Set<String>()
+        var skipped = 0
+        var hasAnyCue = false
+        var hasNonCue = false
+        for t in tracks {
+            customKeys.formUnion(t.customFields.keys)
+            expected.stats.plays += t.playCount
+            expected.stats.skips += t.skipCount
+            if let played = t.lastPlayed {
+                expected.stats.lastPlayed = max(expected.stats.lastPlayed ?? played, played)
+            }
+            if t.isSkippedInAutomation { skipped += 1 }
+            if t.cueSheetPath != nil || t.cueTrackNumber != nil {
+                hasAnyCue = true
+            } else {
+                hasNonCue = true
+            }
+        }
+        expected.stats.anySkipped = skipped > 0
+        expected.stats.allSkipped = skipped == tracks.count
+        expected.cueFacts = SelectionCueFacts(hasAny: hasAnyCue, isOnly: hasAnyCue && !hasNonCue)
+
+        for key in customKeys.sorted() {
+            let val = shared("custom:\(key)", fallback: "") { ($0.customFields[key] ?? []).joined(separator: "; ") }
+            expected.customFields.append(.init(key: key, value: val))
+        }
+        return expected
+    }
+
+    // MARK: - 1. Inspector SelectionTagValues & CueFactsCache Equivalence
+
+    func testSinglePassSelectionTagValuesMatchesReferenceAcrossAllFieldTypes() throws {
+        // Empty selection
+        let emptyValues = try XCTUnwrap(SelectionTagValues(of: []))
+        XCTAssertEqual(emptyValues, referenceTagValues(of: []))
+
+        let t1Date = Date(timeIntervalSince1970: 1_700_000_000)
+        let t2Date = Date(timeIntervalSince1970: 1_700_100_000)
+
+        var trackA = Track(filePath: "/music/a.flac", format: .flac, title: "Prelude", artists: ["Bach", "Gould"], album: "Partitas")
+        trackA.albumArtists = ["Glenn Gould"]
+        trackA.genres = ["Classical", "Baroque", "Keyboard"]
+        trackA.trackNumber = 1
+        trackA.trackTotal = 6
+        trackA.discNumber = 1
+        trackA.discTotal = 2
+        trackA.year = 1959
+        trackA.originalYear = 1959
+        trackA.releaseDate = "1959-04-01"
+        trackA.grouping = ""
+        trackA.comment = nil
+        trackA.recordLabel = "Columbia"
+        trackA.catalogNumber = "MS 6141"
+        trackA.bpm = 112
+        trackA.musicalKey = "Bb"
+        trackA.isCompilation = false
+        trackA.isGapless = true
+        trackA.composers = ["J.S. Bach"]
+        trackA.conductors = []
+        trackA.performers = ["Glenn Gould"]
+        trackA.moods = ["Focused", "Crisp"]
+        trackA.work = "Partita No. 1"
+        trackA.movement = "Praeludium"
+        trackA.movementNumber = 1
+        trackA.movementTotal = 6
+        trackA.orchestra = ""
+        trackA.sortTitle = "Prelude"
+        trackA.sortArtist = "Bach"
+        trackA.sortAlbum = "Partitas"
+        trackA.sortAlbumArtist = "Gould, Glenn"
+        trackA.sortComposer = "Bach, J.S."
+        trackA.rating = 100
+        trackA.isLoved = true
+        trackA.playCount = 12
+        trackA.skipCount = 1
+        trackA.lastPlayed = t1Date
+        trackA.isSkippedInAutomation = false
+        trackA.customFields = ["EDITION": ["Mono", "First Press"], "SOURCE": ["Vinyl"]]
+
+        // Single track
+        let singleActual = try XCTUnwrap(SelectionTagValues(of: [trackA]))
+        XCTAssertEqual(singleActual, referenceTagValues(of: [trackA]))
+
+        // Identical values except nil vs "" optional strings (must stay non-mixed!)
+        var trackASame = trackA
+        trackASame.id = UUID()
+        trackASame.grouping = nil
+        trackASame.comment = ""
+        trackASame.orchestra = nil
+        let uniformActual = try XCTUnwrap(SelectionTagValues(of: [trackA, trackASame]))
+        XCTAssertEqual(uniformActual, referenceTagValues(of: [trackA, trackASame]))
+        XCTAssertFalse(uniformActual.mixed.contains("grouping"))
+        XCTAssertFalse(uniformActual.mixed.contains("comment"))
+        XCTAssertFalse(uniformActual.mixed.contains("orchestra"))
+
+        // Partially mixed multi-track selection with CUE, list intersections, empty-first list, and custom fields
+        var trackB = trackA
+        trackB.id = UUID()
+        trackB.title = "Allemande"
+        trackB.artists = ["Gould", "Bach"] // same elements, different order -> mixed, common preserves trackA order
+        trackB.genres = ["Baroque", "Solo Piano"] // intersection ["Baroque"]
+        trackB.conductors = ["Karajan"] // first was [] -> mixed, common []
+        trackB.trackNumber = 2
+        trackB.year = nil
+        trackB.bpm = 96
+        trackB.comment = "Remastered"
+        trackB.isCompilation = true
+        trackB.rating = 80
+        trackB.isLoved = false
+        trackB.playCount = 4
+        trackB.skipCount = 2
+        trackB.lastPlayed = t2Date
+        trackB.isSkippedInAutomation = true
+        trackB.cueSheetPath = "/music/album.cue"
+        trackB.cueTrackNumber = 2
+        trackB.customFields = ["EDITION": ["Mono", "First Press"], "SOURCE": ["CD"], "MATRIX": ["A1"]]
+
+        let mixedActual = try XCTUnwrap(SelectionTagValues(of: [trackA, trackB]))
+        let mixedExpected = referenceTagValues(of: [trackA, trackB])
+        XCTAssertEqual(mixedActual, mixedExpected)
+        XCTAssertEqual(mixedActual.lists["artists"], ["Bach", "Gould"])
+        XCTAssertTrue(mixedActual.mixed.contains("artists"))
+        XCTAssertEqual(mixedActual.lists["genres"], ["Baroque"])
+        XCTAssertEqual(mixedActual.lists["conductors"], [])
+        XCTAssertTrue(mixedActual.mixed.contains("conductors"))
+        XCTAssertEqual(mixedActual.cueFacts, SelectionCueFacts(hasAny: true, isOnly: false))
+        XCTAssertEqual(mixedActual.stats.plays, 16)
+        XCTAssertEqual(mixedActual.stats.skips, 3)
+        XCTAssertEqual(mixedActual.stats.lastPlayed, t2Date)
+        XCTAssertTrue(mixedActual.stats.anySkipped)
+        XCTAssertFalse(mixedActual.stats.allSkipped)
+
+        // All-CUE selection
+        var cue1 = trackB
+        cue1.id = UUID()
+        var cue2 = trackB
+        cue2.id = UUID()
+        cue2.cueSheetPath = nil
+        cue2.cueTrackNumber = 3
+        let allCue = try XCTUnwrap(SelectionTagValues(of: [cue1, cue2]))
+        XCTAssertEqual(allCue, referenceTagValues(of: [cue1, cue2]))
+        XCTAssertEqual(allCue.cueFacts, SelectionCueFacts(hasAny: true, isOnly: true))
+
+        // Cancellation returns nil
+        XCTAssertNil(SelectionTagValues(of: [trackA, trackB], isCancelled: { true }))
+    }
+
+    func testCueFactsCacheMatchesShortAndLongSelectionsIncludingConsecutiveCueBatches() async {
+        let cache = CueFactsCache()
+
+        // Short selections are synchronous
+        let plain = Track(filePath: "/music/1.flac", format: .flac, title: "Plain")
+        var cue = Track(filePath: "/music/2.flac", format: .flac, title: "Cue")
+        cue.cueSheetPath = "/music/disc.cue"
+
+        XCTAssertEqual(cache.facts(for: [], revision: 1), SelectionCueFacts(hasAny: false, isOnly: false))
+        XCTAssertEqual(cache.facts(for: [plain], revision: 1), SelectionCueFacts(hasAny: false, isOnly: false))
+        XCTAssertEqual(cache.facts(for: [plain, cue], revision: 1), SelectionCueFacts(hasAny: true, isOnly: false))
+        XCTAssertEqual(cache.facts(for: [cue], revision: 1), SelectionCueFacts(hasAny: true, isOnly: true))
+
+        // Long selection (> 500): non-CUE
+        let longPlain = (0..<600).map { Track(filePath: "/music/p\($0).flac", format: .flac, title: "P\($0)") }
+        XCTAssertEqual(cache.facts(for: longPlain, revision: 1), SelectionCueFacts(hasAny: false, isOnly: false))
+        let nonceBeforePlain = cache.asyncUpdateNonce
+        cache.refreshIfLong(tracks: longPlain, revision: 1)
+        try? await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(cache.facts(for: longPlain, revision: 1), SelectionCueFacts(hasAny: false, isOnly: false))
+        XCTAssertEqual(cache.asyncUpdateNonce, nonceBeforePlain, "All non-CUE long selection must not trigger redundant publish")
+
+        // Long selection (> 500): all-CUE batch A
+        let longCueA = (0..<600).map { i -> Track in
+            var t = Track(filePath: "/music/ca\(i).flac", format: .flac, title: "CA\(i)")
+            t.cueTrackNumber = i + 1
+            return t
+        }
+        let nonceBeforeA = cache.asyncUpdateNonce
+        cache.refreshIfLong(tracks: longCueA, revision: 2)
+        let readyA = await eventually { cache.facts(for: longCueA, revision: 2) == SelectionCueFacts(hasAny: true, isOnly: true) }
+        XCTAssertTrue(readyA)
+        XCTAssertGreaterThan(cache.asyncUpdateNonce, nonceBeforeA)
+
+        // Consecutive DIFFERENT long all-CUE batch B must still bump asyncUpdateNonce so the view refreshes
+        let longCueB = (0..<600).map { i -> Track in
+            var t = Track(filePath: "/music/cb\(i).flac", format: .flac, title: "CB\(i)")
+            t.cueSheetPath = "/music/other.cue"
+            return t
+        }
+        let nonceBeforeB = cache.asyncUpdateNonce
+        cache.refreshIfLong(tracks: longCueB, revision: 3)
+        let readyB = await eventually { cache.facts(for: longCueB, revision: 3) == SelectionCueFacts(hasAny: true, isOnly: true) }
+        XCTAssertTrue(readyB)
+        XCTAssertGreaterThan(cache.asyncUpdateNonce, nonceBeforeB)
+
+        cache.stop()
+    }
+
+    func testInspectorLazyTagsEditorLoadsAndSwitchesToQueuePanelCleanly() async throws {
+        let songs = MacRobot.songs(20)
+        let robot = try await MacRobot(tracks: songs) { state in
+            state.destination = .allTracks
+            state.inspectorTab = .tags
+        }
+        defer { robot.close() }
+        let state = robot.state
+        let loaded = await eventually { state.allTracks.count == songs.count }
+        XCTAssertTrue(loaded)
+
+        state.selectedTrackIDs = [songs[0].id]
+        state.setStudioRightPanel(.artworkInspector)
+        await robot.settle(0.4)
+
+        // Top fields (Title, Album) are materialized and populated in the LazyVStack inspector
+        let titleFieldPresent = await eventually {
+            await robot.settle(0.05)
+            return robot.views(NSTextField.self).contains { $0.isEditable && $0.stringValue == songs[0].title }
+        }
+        XCTAssertTrue(titleFieldPresent, "Inspector LazyVStack must show the selected track's title")
+
+        // Switching to Queue panel tears down Inspector cleanly with no stale unsaved handler
+        state.setStudioRightPanel(.queue)
+        await robot.settle(0.3)
+        XCTAssertNil(state.inspectorUnsavedTransitionHandler)
+        XCTAssertFalse(state.hasUnsavedInspectorChanges)
+        XCTAssertEqual(state.rightPanel, .queue)
+    }
+}

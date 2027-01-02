@@ -62,6 +62,12 @@ struct SelectionStats: Equatable, Sendable {
     var anySkipped = false
 }
 
+/// Whether the selection contains any CUE sub-tracks, and whether all selected tracks are CUE sub-tracks.
+struct SelectionCueFacts: Equatable, Sendable {
+    var hasAny = false
+    var isOnly = false
+}
+
 /// Everything the Tags page of the inspector shows for the selected songs. A field in `mixed` has different values;
 /// its text is then empty, and a list holds what all songs share.
 struct SelectionTagValues: Equatable, Sendable {
@@ -79,49 +85,302 @@ struct SelectionTagValues: Equatable, Sendable {
     var isLoved = false
     var customFields: [CustomField] = []
     var stats = SelectionStats()
+    var cueFacts = SelectionCueFacts()
 
     init() {}
 
     /// Nil when `isCancelled` said so on the way.
     init?(of tracks: [Track], isCancelled: () -> Bool = { false }) {
-        guard !tracks.isEmpty else { return }
+        guard let computed = Self.compute(tracks, isCancelled: isCancelled) else { return nil }
+        self = computed
+    }
 
-        for (key, read) in Self.textFields {
-            if isCancelled() { return nil }
-            texts[key] = shared(key, in: tracks, orElse: "", read)
-        }
-        for (key, read) in Self.listFields {
-            if isCancelled() { return nil }
-            let (common, isMixed) = SharedTrackValues.list(in: tracks, read)
-            lists[key] = common
-            if isMixed { mixed.insert(key) }
-        }
-        isCompilation = shared("isCompilation", in: tracks, orElse: false) { $0.pointee.isCompilation }
-        isGapless = shared("isGapless", in: tracks, orElse: false) { $0.pointee.isGapless }
-        rating = shared("rating", in: tracks, orElse: 0) { $0.pointee.rating }
-        isLoved = shared("isLoved", in: tracks, orElse: false) { $0.pointee.isLoved }
-
+    private static func compute(_ tracks: [Track], isCancelled: () -> Bool) -> SelectionTagValues? {
+        guard !tracks.isEmpty else { return SelectionTagValues() }
         if isCancelled() { return nil }
+
         var customKeys = Set<String>()
-        var totals = SelectionStats()
-        var skipped = 0
-        SharedTrackValues.forEach(in: tracks) { song in
-            if !song.pointee.customFields.isEmpty { customKeys.formUnion(song.pointee.customFields.keys) }
-            totals.plays += song.pointee.playCount
-            totals.skips += song.pointee.skipCount
-            if let played = song.pointee.lastPlayed { totals.lastPlayed = max(totals.lastPlayed ?? played, played) }
-            if song.pointee.isSkippedInAutomation { skipped += 1 }
+        let singlePass: SelectionTagValues? = tracks.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return SelectionTagValues() }
+            let count = buffer.count
+
+            // Seed baselines from the first track without copying the full Track struct.
+            let firstTitle = base.pointee.title
+            let firstAlbum = base.pointee.album
+            let firstTrackNumber = base.pointee.trackNumber
+            let firstTrackTotal = base.pointee.trackTotal
+            let firstDiscNumber = base.pointee.discNumber
+            let firstDiscTotal = base.pointee.discTotal
+            let firstYear = base.pointee.year
+            let firstOriginalYear = base.pointee.originalYear
+            let firstReleaseDate = base.pointee.releaseDate ?? ""
+            let firstGrouping = base.pointee.grouping ?? ""
+            let firstComment = base.pointee.comment ?? ""
+            let firstRecordLabel = base.pointee.recordLabel ?? ""
+            let firstCatalogNumber = base.pointee.catalogNumber ?? ""
+            let firstBPM = base.pointee.bpm
+            let firstMusicalKey = base.pointee.musicalKey ?? ""
+            let firstWork = base.pointee.work ?? ""
+            let firstMovement = base.pointee.movement ?? ""
+            let firstMovementNumber = base.pointee.movementNumber
+            let firstMovementTotal = base.pointee.movementTotal
+            let firstOrchestra = base.pointee.orchestra ?? ""
+            let firstSortTitle = base.pointee.sortTitle ?? ""
+            let firstSortArtist = base.pointee.sortArtist ?? ""
+            let firstSortAlbum = base.pointee.sortAlbum ?? ""
+            let firstSortAlbumArtist = base.pointee.sortAlbumArtist ?? ""
+            let firstSortComposer = base.pointee.sortComposer ?? ""
+
+            var mixedTitle = false
+            var mixedAlbum = false
+            var mixedTrackNumber = false
+            var mixedTrackTotal = false
+            var mixedDiscNumber = false
+            var mixedDiscTotal = false
+            var mixedYear = false
+            var mixedOriginalYear = false
+            var mixedReleaseDate = false
+            var mixedGrouping = false
+            var mixedComment = false
+            var mixedRecordLabel = false
+            var mixedCatalogNumber = false
+            var mixedBPM = false
+            var mixedMusicalKey = false
+            var mixedWork = false
+            var mixedMovement = false
+            var mixedMovementNumber = false
+            var mixedMovementTotal = false
+            var mixedOrchestra = false
+            var mixedSortTitle = false
+            var mixedSortArtist = false
+            var mixedSortAlbum = false
+            var mixedSortAlbumArtist = false
+            var mixedSortComposer = false
+
+            var artistsAcc = ListAccumulator(base.pointee.artists)
+            var albumArtistsAcc = ListAccumulator(base.pointee.albumArtists)
+            var genresAcc = ListAccumulator(base.pointee.genres)
+            var composersAcc = ListAccumulator(base.pointee.composers)
+            var conductorsAcc = ListAccumulator(base.pointee.conductors)
+            var performersAcc = ListAccumulator(base.pointee.performers)
+            var moodsAcc = ListAccumulator(base.pointee.moods)
+
+            let firstIsCompilation = base.pointee.isCompilation
+            let firstIsGapless = base.pointee.isGapless
+            let firstRating = base.pointee.rating
+            let firstIsLoved = base.pointee.isLoved
+            var mixedIsCompilation = false
+            var mixedIsGapless = false
+            var mixedRating = false
+            var mixedIsLoved = false
+
+            var totals = SelectionStats()
+            var skipped = 0
+            var cueCount = 0
+
+            // Single cache-hot pass over all tracks for text, numeric, list, scalar, stats, CUE facts, and custom keys.
+            for i in 0..<count {
+                if (i & 0x3FF) == 0, isCancelled() { return nil }
+                let p = base + i
+
+                if !p.pointee.customFields.isEmpty {
+                    customKeys.formUnion(p.pointee.customFields.keys)
+                }
+                totals.plays += p.pointee.playCount
+                totals.skips += p.pointee.skipCount
+                if let played = p.pointee.lastPlayed {
+                    totals.lastPlayed = max(totals.lastPlayed ?? played, played)
+                }
+                if p.pointee.isSkippedInAutomation { skipped += 1 }
+                if p.pointee.cueSheetPath != nil || p.pointee.cueTrackNumber != nil { cueCount += 1 }
+
+                if i == 0 { continue }
+
+                if !mixedTitle && p.pointee.title != firstTitle { mixedTitle = true }
+                if !mixedAlbum && p.pointee.album != firstAlbum { mixedAlbum = true }
+                if !mixedTrackNumber && p.pointee.trackNumber != firstTrackNumber { mixedTrackNumber = true }
+                if !mixedTrackTotal && p.pointee.trackTotal != firstTrackTotal { mixedTrackTotal = true }
+                if !mixedDiscNumber && p.pointee.discNumber != firstDiscNumber { mixedDiscNumber = true }
+                if !mixedDiscTotal && p.pointee.discTotal != firstDiscTotal { mixedDiscTotal = true }
+                if !mixedYear && p.pointee.year != firstYear { mixedYear = true }
+                if !mixedOriginalYear && p.pointee.originalYear != firstOriginalYear { mixedOriginalYear = true }
+                if !mixedReleaseDate && !matchesOptionalText(p.pointee.releaseDate, expected: firstReleaseDate) { mixedReleaseDate = true }
+                if !mixedGrouping && !matchesOptionalText(p.pointee.grouping, expected: firstGrouping) { mixedGrouping = true }
+                if !mixedComment && !matchesOptionalText(p.pointee.comment, expected: firstComment) { mixedComment = true }
+                if !mixedRecordLabel && !matchesOptionalText(p.pointee.recordLabel, expected: firstRecordLabel) { mixedRecordLabel = true }
+                if !mixedCatalogNumber && !matchesOptionalText(p.pointee.catalogNumber, expected: firstCatalogNumber) { mixedCatalogNumber = true }
+                if !mixedBPM && p.pointee.bpm != firstBPM { mixedBPM = true }
+                if !mixedMusicalKey && !matchesOptionalText(p.pointee.musicalKey, expected: firstMusicalKey) { mixedMusicalKey = true }
+                if !mixedWork && !matchesOptionalText(p.pointee.work, expected: firstWork) { mixedWork = true }
+                if !mixedMovement && !matchesOptionalText(p.pointee.movement, expected: firstMovement) { mixedMovement = true }
+                if !mixedMovementNumber && p.pointee.movementNumber != firstMovementNumber { mixedMovementNumber = true }
+                if !mixedMovementTotal && p.pointee.movementTotal != firstMovementTotal { mixedMovementTotal = true }
+                if !mixedOrchestra && !matchesOptionalText(p.pointee.orchestra, expected: firstOrchestra) { mixedOrchestra = true }
+                if !mixedSortTitle && !matchesOptionalText(p.pointee.sortTitle, expected: firstSortTitle) { mixedSortTitle = true }
+                if !mixedSortArtist && !matchesOptionalText(p.pointee.sortArtist, expected: firstSortArtist) { mixedSortArtist = true }
+                if !mixedSortAlbum && !matchesOptionalText(p.pointee.sortAlbum, expected: firstSortAlbum) { mixedSortAlbum = true }
+                if !mixedSortAlbumArtist && !matchesOptionalText(p.pointee.sortAlbumArtist, expected: firstSortAlbumArtist) { mixedSortAlbumArtist = true }
+                if !mixedSortComposer && !matchesOptionalText(p.pointee.sortComposer, expected: firstSortComposer) { mixedSortComposer = true }
+
+                if !artistsAcc.isExhausted { artistsAcc.observe(p.pointee.artists) }
+                if !albumArtistsAcc.isExhausted { albumArtistsAcc.observe(p.pointee.albumArtists) }
+                if !genresAcc.isExhausted { genresAcc.observe(p.pointee.genres) }
+                if !composersAcc.isExhausted { composersAcc.observe(p.pointee.composers) }
+                if !conductorsAcc.isExhausted { conductorsAcc.observe(p.pointee.conductors) }
+                if !performersAcc.isExhausted { performersAcc.observe(p.pointee.performers) }
+                if !moodsAcc.isExhausted { moodsAcc.observe(p.pointee.moods) }
+
+                if !mixedIsCompilation && p.pointee.isCompilation != firstIsCompilation { mixedIsCompilation = true }
+                if !mixedIsGapless && p.pointee.isGapless != firstIsGapless { mixedIsGapless = true }
+                if !mixedRating && p.pointee.rating != firstRating { mixedRating = true }
+                if !mixedIsLoved && p.pointee.isLoved != firstIsLoved { mixedIsLoved = true }
+            }
+
+            var result = SelectionTagValues()
+            result.texts.reserveCapacity(25)
+            recordText(&result, "title", firstTitle, isMixed: mixedTitle)
+            recordText(&result, "album", firstAlbum, isMixed: mixedAlbum)
+            recordNumber(&result, "trackNumber", firstTrackNumber, isMixed: mixedTrackNumber)
+            recordNumber(&result, "trackTotal", firstTrackTotal, isMixed: mixedTrackTotal)
+            recordNumber(&result, "discNumber", firstDiscNumber, isMixed: mixedDiscNumber)
+            recordNumber(&result, "discTotal", firstDiscTotal, isMixed: mixedDiscTotal)
+            recordNumber(&result, "year", firstYear, isMixed: mixedYear)
+            recordNumber(&result, "originalYear", firstOriginalYear, isMixed: mixedOriginalYear)
+            recordText(&result, "releaseDate", firstReleaseDate, isMixed: mixedReleaseDate)
+            recordText(&result, "grouping", firstGrouping, isMixed: mixedGrouping)
+            recordText(&result, "comment", firstComment, isMixed: mixedComment)
+            recordText(&result, "recordLabel", firstRecordLabel, isMixed: mixedRecordLabel)
+            recordText(&result, "catalogNumber", firstCatalogNumber, isMixed: mixedCatalogNumber)
+            recordNumber(&result, "bpm", firstBPM, isMixed: mixedBPM)
+            recordText(&result, "musicalKey", firstMusicalKey, isMixed: mixedMusicalKey)
+            recordText(&result, "work", firstWork, isMixed: mixedWork)
+            recordText(&result, "movement", firstMovement, isMixed: mixedMovement)
+            recordNumber(&result, "movementNumber", firstMovementNumber, isMixed: mixedMovementNumber)
+            recordNumber(&result, "movementTotal", firstMovementTotal, isMixed: mixedMovementTotal)
+            recordText(&result, "orchestra", firstOrchestra, isMixed: mixedOrchestra)
+            recordText(&result, "sortTitle", firstSortTitle, isMixed: mixedSortTitle)
+            recordText(&result, "sortArtist", firstSortArtist, isMixed: mixedSortArtist)
+            recordText(&result, "sortAlbum", firstSortAlbum, isMixed: mixedSortAlbum)
+            recordText(&result, "sortAlbumArtist", firstSortAlbumArtist, isMixed: mixedSortAlbumArtist)
+            recordText(&result, "sortComposer", firstSortComposer, isMixed: mixedSortComposer)
+
+            result.lists.reserveCapacity(7)
+            recordList(&result, "artists", artistsAcc)
+            recordList(&result, "albumArtists", albumArtistsAcc)
+            recordList(&result, "genres", genresAcc)
+            recordList(&result, "composers", composersAcc)
+            recordList(&result, "conductors", conductorsAcc)
+            recordList(&result, "performers", performersAcc)
+            recordList(&result, "moods", moodsAcc)
+
+            if mixedIsCompilation {
+                result.mixed.insert("isCompilation")
+                result.isCompilation = false
+            } else {
+                result.isCompilation = firstIsCompilation
+            }
+            if mixedIsGapless {
+                result.mixed.insert("isGapless")
+                result.isGapless = false
+            } else {
+                result.isGapless = firstIsGapless
+            }
+            if mixedRating {
+                result.mixed.insert("rating")
+                result.rating = 0
+            } else {
+                result.rating = firstRating
+            }
+            if mixedIsLoved {
+                result.mixed.insert("isLoved")
+                result.isLoved = false
+            } else {
+                result.isLoved = firstIsLoved
+            }
+
+            totals.anySkipped = skipped > 0
+            totals.allSkipped = skipped == count
+            result.stats = totals
+            result.cueFacts = SelectionCueFacts(hasAny: cueCount > 0, isOnly: cueCount == count)
+            return result
         }
-        totals.anySkipped = skipped > 0
-        totals.allSkipped = skipped == tracks.count
-        stats = totals
+
+        guard var result = singlePass else { return nil }
 
         for key in customKeys.sorted() {
             if isCancelled() { return nil }
-            let value = shared("custom:\(key)", in: tracks, orElse: "") { ($0.pointee.customFields[key] ?? []).joined(separator: "; ") }
-            customFields.append(CustomField(key: key, value: value))
+            let value = result.shared("custom:\(key)", in: tracks, orElse: "") { ($0.pointee.customFields[key] ?? []).joined(separator: "; ") }
+            result.customFields.append(CustomField(key: key, value: value))
         }
-        if isCancelled() { return nil }
+        return isCancelled() ? nil : result
+    }
+
+    @inline(__always)
+    private static func recordText(_ result: inout SelectionTagValues, _ key: String, _ value: String, isMixed: Bool) {
+        if isMixed {
+            result.mixed.insert(key)
+            result.texts[key] = ""
+        } else {
+            result.texts[key] = value
+        }
+    }
+
+    @inline(__always)
+    private static func recordNumber(_ result: inout SelectionTagValues, _ key: String, _ value: Int?, isMixed: Bool) {
+        if isMixed {
+            result.mixed.insert(key)
+            result.texts[key] = ""
+        } else {
+            result.texts[key] = number(value)
+        }
+    }
+
+    @inline(__always)
+    private static func recordList(_ result: inout SelectionTagValues, _ key: String, _ acc: ListAccumulator) {
+        let (common, isMixed) = acc.finish()
+        result.lists[key] = common
+        if isMixed { result.mixed.insert(key) }
+    }
+
+    private struct ListAccumulator {
+        let first: [String]
+        private var common: Set<String>?
+        private var isMixed = false
+        private(set) var isExhausted = false
+
+        init(_ first: [String]) {
+            self.first = first
+        }
+
+        mutating func observe(_ entries: [String]) {
+            if isExhausted || entries == first { return }
+            if !isMixed {
+                isMixed = true
+                if first.isEmpty {
+                    isExhausted = true
+                    return
+                }
+                common = Set(first)
+            }
+            common?.formIntersection(entries)
+            if common?.isEmpty == true {
+                isExhausted = true
+            }
+        }
+
+        func finish() -> (common: [String], isMixed: Bool) {
+            guard isMixed else { return (first, false) }
+            guard let common, !common.isEmpty else { return ([], true) }
+            return (first.filter(common.contains), true)
+        }
+    }
+
+    @inline(__always)
+    private static func matchesOptionalText(_ value: String?, expected: String) -> Bool {
+        if expected.isEmpty {
+            return value == nil || value!.isEmpty
+        }
+        return value == expected
     }
 
     private mutating func shared<Value: Equatable>(
@@ -132,45 +391,6 @@ struct SelectionTagValues: Equatable, Sendable {
         return none
     }
 
-    private static let textFields: [(key: String, read: @Sendable (SharedTrackValues.Song) -> String)] = [
-        ("title", { $0.pointee.title }),
-        ("album", { $0.pointee.album }),
-        ("trackNumber", { number($0.pointee.trackNumber) }),
-        ("trackTotal", { number($0.pointee.trackTotal) }),
-        ("discNumber", { number($0.pointee.discNumber) }),
-        ("discTotal", { number($0.pointee.discTotal) }),
-        ("year", { number($0.pointee.year) }),
-        ("originalYear", { number($0.pointee.originalYear) }),
-        ("releaseDate", { text($0.pointee.releaseDate) }),
-        ("grouping", { text($0.pointee.grouping) }),
-        ("comment", { text($0.pointee.comment) }),
-        ("recordLabel", { text($0.pointee.recordLabel) }),
-        ("catalogNumber", { text($0.pointee.catalogNumber) }),
-        ("bpm", { number($0.pointee.bpm) }),
-        ("musicalKey", { text($0.pointee.musicalKey) }),
-        ("work", { text($0.pointee.work) }),
-        ("movement", { text($0.pointee.movement) }),
-        ("movementNumber", { number($0.pointee.movementNumber) }),
-        ("movementTotal", { number($0.pointee.movementTotal) }),
-        ("orchestra", { text($0.pointee.orchestra) }),
-        ("sortTitle", { text($0.pointee.sortTitle) }),
-        ("sortArtist", { text($0.pointee.sortArtist) }),
-        ("sortAlbum", { text($0.pointee.sortAlbum) }),
-        ("sortAlbumArtist", { text($0.pointee.sortAlbumArtist) }),
-        ("sortComposer", { text($0.pointee.sortComposer) }),
-    ]
-
-    private static let listFields: [(key: String, read: @Sendable (SharedTrackValues.Song) -> [String])] = [
-        ("artists", { $0.pointee.artists }),
-        ("albumArtists", { $0.pointee.albumArtists }),
-        ("genres", { $0.pointee.genres }),
-        ("composers", { $0.pointee.composers }),
-        ("conductors", { $0.pointee.conductors }),
-        ("performers", { $0.pointee.performers }),
-        ("moods", { $0.pointee.moods }),
-    ]
-
-    private static func text(_ value: String?) -> String { value ?? "" }
     private static func number(_ value: Int?) -> String { value.map { String($0) } ?? "" }
 }
 

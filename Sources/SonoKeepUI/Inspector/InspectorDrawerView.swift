@@ -390,7 +390,7 @@ public struct InspectorDrawerView: View {
     @State private var allowLeaveWithoutPrompt: Bool = false
     @State private var lastObservedInspectorTab: InspectorTab = .tags
     @State private var showEnableTagWriteConfirm: Bool = false
-    @State private var cueFacts = CueFactsCache()
+    @StateObject private var cueFacts = CueFactsCache()
 
     public init() {}
 
@@ -506,6 +506,8 @@ public struct InspectorDrawerView: View {
         let lyricsTarget = resolvedLyricsTarget(from: tracks)
         let header = resolvedHeaderTracks(from: tracks, lyricsTarget: lyricsTarget)
         let tabsDisabled = tracks.isEmpty && (heldTagTracks?.isEmpty ?? true)
+        let headerCueToken = TrackCollectionToken(tracks: header, revisionHint: appState.libraryDataRevision)
+        let tagsSelectionToken = TrackCollectionToken(tracks: tracks, revisionHint: appState.libraryDataRevision)
 
         VStack(spacing: 0) {
             inspectorTabPicker(isDisabled: tabsDisabled)
@@ -531,7 +533,8 @@ public struct InspectorDrawerView: View {
                 switch appState.inspectorTab {
                 case .tags:
                     InspectorTagsEditorTab(
-                        tracks: tracks,
+                        selectionToken: tagsSelectionToken,
+                        isInitiallyLong: SelectionValuesReader.isLong(tracks),
                         heldTracksForHeader: $heldTagTracks,
                         draftCoordinator: tagsDraftCoordinator
                     )
@@ -578,6 +581,9 @@ public struct InspectorDrawerView: View {
                 }
             }
         }
+        .onChange(of: headerCueToken, initial: true) { _, _ in
+            cueFacts.refreshIfLong(tracks: header, revision: appState.libraryDataRevision)
+        }
         .onChange(of: tagsDraftCoordinator.hasUnsavedChanges) { _, dirty in
             appState.hasUnsavedInspectorChanges = dirty
         }
@@ -611,6 +617,11 @@ public struct InspectorDrawerView: View {
             }
         }
         .onDisappear {
+            cueFacts.stop()
+            if let oldHeld = heldTagTracks {
+                heldTagTracks = nil
+                LongLists.letGo(oldHeld)
+            }
             // Preserve dirty drafts when Inspector remains mounted in another right-panel tab;
             // only clear handler when Inspector is genuinely removed from the arrangement.
             let stillInRightPanel = appState.studioWorkspace.rightPanelSlots.contains { slot in
@@ -730,7 +741,9 @@ public struct InspectorDrawerView: View {
     }
 
     private func selectionHeader(for headerTracks: [Track]) -> some View {
-        let (hasAnyCueSubtrack, cueOnly) = cueFacts.facts(for: headerTracks, revision: appState.libraryDataRevision)
+        let facts = cueFacts.facts(for: headerTracks, revision: appState.libraryDataRevision)
+        let hasAnyCueSubtrack = facts.hasAny
+        let cueOnly = facts.isOnly
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let track = headerTracks.first {
@@ -859,29 +872,97 @@ private final class SelectionStatsCache {
 }
 
 /// Whether songs of a CUE sheet are selected. Counted again only when the selection or the library changes.
+/// Short selections are checked immediately; very long selections run off the main thread so opening the inspector never stalls.
 @MainActor
-private final class CueFactsCache {
-    private var token: TrackCollectionToken?
-    private var cached = (hasAny: false, isOnly: false)
+internal final class CueFactsCache: ObservableObject {
+    private var syncToken: TrackCollectionToken?
+    private var syncFacts = SelectionCueFacts()
+    private var asyncToken: TrackCollectionToken?
+    private var asyncFacts = SelectionCueFacts()
+    @Published private(set) var asyncUpdateNonce: Int = 0
+    private var work: Task<Void, Never>?
 
-    func facts(for tracks: [Track], revision: Int) -> (hasAny: Bool, isOnly: Bool) {
+    func facts(for tracks: [Track], revision: Int) -> SelectionCueFacts {
+        guard !tracks.isEmpty else { return SelectionCueFacts() }
         let newToken = TrackCollectionToken(tracks: tracks, revisionHint: revision)
-        guard newToken != token else { return cached }
-        let hasAny = SharedTrackValues.contains(in: tracks) { $0.pointee.cueSheetPath != nil || $0.pointee.cueTrackNumber != nil }
-        let isOnly = hasAny
-            && !SharedTrackValues.contains(in: tracks) { $0.pointee.cueSheetPath == nil && $0.pointee.cueTrackNumber == nil }
-        token = newToken
-        cached = (hasAny, isOnly)
-        return cached
+        if !SelectionValuesReader.isLong(tracks) {
+            if syncToken == newToken { return syncFacts }
+            let computed = Self.compute(tracks) ?? SelectionCueFacts()
+            syncToken = newToken
+            syncFacts = computed
+            return computed
+        }
+        return asyncToken == newToken ? asyncFacts : SelectionCueFacts()
+    }
+
+    func refreshIfLong(tracks: [Track], revision: Int) {
+        work?.cancel()
+        work = nil
+        guard SelectionValuesReader.isLong(tracks) else { return }
+        let newToken = TrackCollectionToken(tracks: tracks, revisionHint: revision)
+        guard asyncToken != newToken else { return }
+        work = Task { [weak self] in
+            let computed = await Task.detached(priority: .userInitiated) {
+                Self.compute(tracks, isCancelled: { Task.isCancelled })
+            }.value
+            guard !Task.isCancelled, let self, let computed else { return }
+            self.asyncToken = newToken
+            self.asyncFacts = computed
+            self.work = nil
+            if computed != SelectionCueFacts() {
+                self.asyncUpdateNonce &+= 1
+            }
+        }
+    }
+
+    func stop() {
+        work?.cancel()
+        work = nil
+    }
+
+    nonisolated static func compute(_ tracks: [Track], isCancelled: () -> Bool = { false }) -> SelectionCueFacts? {
+        guard !tracks.isEmpty else { return SelectionCueFacts() }
+        return tracks.withUnsafeBufferPointer { buffer -> SelectionCueFacts? in
+            guard let base = buffer.baseAddress else { return SelectionCueFacts() }
+            var hasAny = false
+            var hasNonCue = false
+            for i in 0..<buffer.count {
+                if (i & 0x3FF) == 0, isCancelled() { return nil }
+                let p = base + i
+                if p.pointee.cueSheetPath != nil || p.pointee.cueTrackNumber != nil {
+                    hasAny = true
+                } else {
+                    hasNonCue = true
+                }
+                if hasAny && hasNonCue { break }
+            }
+            return SelectionCueFacts(hasAny: hasAny, isOnly: hasAny && !hasNonCue)
+        }
     }
 }
 
 private struct InspectorTagsEditorTab: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
-    let tracks: [Track]
+    let selectionToken: TrackCollectionToken
     @Binding var heldTracksForHeader: [Track]?
     @ObservedObject var draftCoordinator: InspectorTagsDraftCoordinator
+
+    private var tracks: [Track] { InspectorDrawerView.inspectedTracks(in: appState) }
+
+    @MainActor
+    init(
+        selectionToken: TrackCollectionToken,
+        isInitiallyLong: Bool,
+        heldTracksForHeader: Binding<[Track]?>,
+        draftCoordinator: InspectorTagsDraftCoordinator
+    ) {
+        self.selectionToken = selectionToken
+        self._heldTracksForHeader = heldTracksForHeader
+        self._draftCoordinator = ObservedObject(wrappedValue: draftCoordinator)
+        let hasSavedDraft = !(draftCoordinator.savedSnapshot?.dirtyFields.isEmpty ?? true)
+        self._awaitsValues = State(initialValue: !hasSavedDraft && isInitiallyLong)
+    }
 
     private struct CustomRow: Identifiable, Equatable {
         let id = UUID()
@@ -965,8 +1046,9 @@ private struct InspectorTagsEditorTab: View {
     @State private var valuesReader = SelectionValuesReader()
     /// Play totals of a very long selection; a shorter one is counted by `statsCache`.
     @State private var longSelectionStats = SelectionStats()
+    @State private var longCueFacts = SelectionCueFacts()
     /// Other songs are selected and their values are still being read. The fields are empty and locked until then.
-    @State private var awaitsValues = false
+    @State private var awaitsValues: Bool
     @State private var showsReading = false
     /// Goes up when other songs are loaded, so half-typed text never carries over to them.
     @State private var loadedSelectionCount = 0
@@ -974,11 +1056,6 @@ private struct InspectorTagsEditorTab: View {
     private struct SelectionDataSignature: Equatable {
         let trackIDs: [UUID]
         let tagDigest: Int
-    }
-
-    /// Cheap to compare on every render. The full tag digest is computed only when this changes.
-    private var selectionToken: TrackCollectionToken {
-        TrackCollectionToken(tracks: tracks, revisionHint: appState.libraryDataRevision)
     }
 
     private var hasUnsavedChanges: Bool {
@@ -1047,160 +1124,29 @@ private struct InspectorTagsEditorTab: View {
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 7) {
                     ratingAndStatsBar
 
                     Divider()
+                        .padding(.vertical, 3)
 
-                    VStack(alignment: .leading, spacing: 7) {
-                        sectionTitle(String(localized: "Core Metadata"))
-
-                        trackedField(String(localized: "Title"), key: "title", binding: $title)
-                        multiValueEditor(title: String(localized: "Artists"), key: "artists", values: $artists)
-                        trackedField(String(localized: "Album"), key: "album", binding: $album)
-                        multiValueEditor(title: String(localized: "Album Artists"), key: "albumArtists", values: $albumArtists)
-                        multiValueEditor(title: String(localized: "Genres"), key: "genres", values: $genres)
-
-                        HStack(spacing: 5) {
-                            trackedField(String(localized: "Track #"), key: "trackNumber", binding: $trackNumber)
-                            trackedField(String(localized: "Of"), key: "trackTotal", binding: $trackTotal)
-                            trackedField(String(localized: "Disc #"), key: "discNumber", binding: $discNumber)
-                            trackedField(String(localized: "Of"), key: "discTotal", binding: $discTotal)
-                        }
-
-                        HStack(spacing: 5) {
-                            trackedField(String(localized: "Year"), key: "year", binding: $year)
-                            trackedField(String(localized: "Orig"), key: "originalYear", binding: $originalYear)
-                            trackedField("BPM", key: "bpm", binding: $bpm)
-                            trackedField(String(localized: "Key"), key: "musicalKey", binding: $musicalKey)
-                        }
-
-                        trackedField(String(localized: "Release Date"), key: "releaseDate", binding: $releaseDate)
-                        trackedField(String(localized: "Grouping"), key: "grouping", binding: $grouping)
-                        trackedField(String(localized: "Record Label"), key: "recordLabel", binding: $recordLabel)
-                        trackedField(String(localized: "Catalog #"), key: "catalogNumber", binding: $catalogNumber)
-                        trackedField(String(localized: "Comment"), key: "comment", binding: $comment)
-
-                        multiValueEditor(title: String(localized: "Moods"), key: "moods", values: $moods)
-
-                        HStack(spacing: 14) {
-                            let compMixed = mixedFields.contains("isCompilation") && !dirtyFields.contains("isCompilation")
-                            let gapMixed = mixedFields.contains("isGapless") && !dirtyFields.contains("isGapless")
-                            Toggle(compMixed ? "Compilation (Mixed)" : "Compilation", isOn: Binding(
-                                get: { isCompilation },
-                                set: { isCompilation = $0; dirtyFields.insert("isCompilation") }
-                            ))
-                            Toggle(gapMixed ? "Gapless (Mixed)" : "Gapless", isOn: Binding(
-                                get: { isGapless },
-                                set: { isGapless = $0; dirtyFields.insert("isGapless") }
-                            ))
-                        }
-                        .accentCheckbox()
-                        .font(.caption)
-                    }
+                    coreMetadataTopRows
+                    coreMetadataLowerRows
 
                     Divider()
+                        .padding(.vertical, 3)
 
-                    DisclosureGroup("Classical", isExpanded: $showClassical) {
-                        VStack(alignment: .leading, spacing: 7) {
-                            multiValueEditor(title: String(localized: "Composers"), key: "composers", values: $composers)
-                            trackedField(String(localized: "Work"), key: "work", binding: $work)
-                            trackedField(String(localized: "Movement"), key: "movement", binding: $movement)
-                            HStack(spacing: 5) {
-                                trackedField(String(localized: "Mvt #"), key: "movementNumber", binding: $movementNumber)
-                                trackedField(String(localized: "Mvt Total"), key: "movementTotal", binding: $movementTotal)
-                            }
-                            multiValueEditor(title: String(localized: "Conductors"), key: "conductors", values: $conductors)
-                            multiValueEditor(title: String(localized: "Performers"), key: "performers", values: $performers)
-                            trackedField(String(localized: "Orchestra"), key: "orchestra", binding: $orchestra)
-                        }
-                        .padding(.top, 5)
-                    }
-                    .font(.caption.weight(.semibold))
+                    classicalSection
 
                     Divider()
+                        .padding(.vertical, 3)
 
-                    DisclosureGroup("Sort Tags", isExpanded: $showSortTags) {
-                        VStack(alignment: .leading, spacing: 7) {
-                            trackedField(String(localized: "Sort Title"), key: "sortTitle", binding: $sortTitle)
-                            trackedField(String(localized: "Sort Artist"), key: "sortArtist", binding: $sortArtist)
-                            trackedField(String(localized: "Sort Album"), key: "sortAlbum", binding: $sortAlbum)
-                            trackedField(String(localized: "Sort Album Artist"), key: "sortAlbumArtist", binding: $sortAlbumArtist)
-                            trackedField(String(localized: "Sort Composer"), key: "sortComposer", binding: $sortComposer)
-                        }
-                        .padding(.top, 5)
-                    }
-                    .font(.caption.weight(.semibold))
+                    sortTagsSection
 
                     Divider()
+                        .padding(.vertical, 3)
 
-                    DisclosureGroup("Custom Fields (\(customRows.count))", isExpanded: $showCustomFields) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            ForEach($customRows) { $row in
-                                let customKey = "custom:\(row.key)"
-                                let isCustomMixed = mixedFields.contains(customKey) && !dirtyFields.contains(customKey)
-                                HStack(spacing: 4) {
-                                    Text(row.key)
-                                        .font(.system(.caption2, design: .monospaced))
-                                        .foregroundStyle(palette.secondaryInk)
-                                        .frame(width: 84, alignment: .leading)
-                                        .lineLimit(1)
-                                    TextField(isCustomMixed ? "<Multiple Values>" : "Value", text: Binding(
-                                        get: { row.value },
-                                        set: {
-                                            row.value = $0
-                                            dirtyFields.insert(customKey)
-                                        }
-                                    ))
-                                    .textFieldStyle(.roundedBorder)
-                                    .controlSize(.small)
-                                    .accessibilityLabel("Custom field \(row.key)")
-                                    .onSubmit { submitEditsIfDirty() }
-
-                                    Button {
-                                        let key = row.key
-                                        customRows.removeAll { $0.id == row.id }
-                                        removedCustomKeys.insert(key)
-                                        dirtyFields.insert("custom:\(key)")
-                                    } label: {
-                                        Image(systemName: "minus.circle")
-                                            .font(.caption)
-                                            .foregroundStyle(palette.secondaryInk)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("Remove custom field \(row.key)")
-                                }
-                            }
-
-                            HStack(spacing: 4) {
-                                TextField("KEY", text: $newCustomKey)
-                                    .textFieldStyle(.roundedBorder)
-                                    .controlSize(.small)
-                                    .font(.system(.caption2, design: .monospaced))
-                                    .frame(width: 88)
-                                    .accessibilityLabel("New custom field key")
-                                    .onSubmit { addCustomFieldRow() }
-                                TextField("Value (semicolon separated)", text: $newCustomValue)
-                                    .textFieldStyle(.roundedBorder)
-                                    .controlSize(.small)
-                                    .accessibilityLabel("New custom field value")
-                                    .onSubmit { addCustomFieldRow() }
-                                Button {
-                                    addCustomFieldRow()
-                                } label: {
-                                    Image(systemName: "plus.circle")
-                                        .font(.caption)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(palette.accentText)
-                                .disabled(newCustomKey.trimmingCharacters(in: .whitespaces).isEmpty)
-                                .accessibilityLabel("Add custom field")
-                            }
-                            .padding(.top, 2)
-                        }
-                        .padding(.top, 5)
-                    }
-                    .font(.caption.weight(.semibold))
+                    customFieldsSection
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -1247,7 +1193,10 @@ private struct InspectorTagsEditorTab: View {
                     )
                 }
 
-                let isWritingToFiles = appState.preferences.tagWritePolicy == .canWriteTags && heldTracks.contains { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
+                let hasNonCueTrack = SelectionValuesReader.isLong(heldTracks)
+                    ? !longCueFacts.isOnly
+                    : SharedTrackValues.contains(in: heldTracks) { $0.pointee.cueSheetPath == nil && $0.pointee.cueTrackNumber == nil }
+                let isWritingToFiles = appState.preferences.tagWritePolicy == .canWriteTags && hasNonCueTrack
                 Button {
                     Task { await applyEdits() }
                 } label: {
@@ -1320,8 +1269,14 @@ private struct InspectorTagsEditorTab: View {
             } else {
                 draftCoordinator.savedSnapshot = nil
                 draftCoordinator.detachHandlers()
+                let oldHeld = heldTracks
+                heldTracks = []
+                LongLists.letGo(oldHeld)
             }
-            heldTracksForHeader = nil
+            if let oldHeader = heldTracksForHeader {
+                heldTracksForHeader = nil
+                LongLists.letGo(oldHeader)
+            }
             valuesReader.stop()
         }
         .task(id: awaitsValues) {
@@ -1346,6 +1301,160 @@ private struct InspectorTagsEditorTab: View {
                 load(tracks)
             }
         }
+    }
+
+    @ViewBuilder
+    private var coreMetadataTopRows: some View {
+        sectionTitle(String(localized: "Core Metadata"))
+
+        trackedField(String(localized: "Title"), key: "title", binding: $title)
+        multiValueEditor(title: String(localized: "Artists"), key: "artists", values: $artists)
+        trackedField(String(localized: "Album"), key: "album", binding: $album)
+        multiValueEditor(title: String(localized: "Album Artists"), key: "albumArtists", values: $albumArtists)
+        multiValueEditor(title: String(localized: "Genres"), key: "genres", values: $genres)
+
+        HStack(spacing: 5) {
+            trackedField(String(localized: "Track #"), key: "trackNumber", binding: $trackNumber)
+            trackedField(String(localized: "Of"), key: "trackTotal", binding: $trackTotal)
+            trackedField(String(localized: "Disc #"), key: "discNumber", binding: $discNumber)
+            trackedField(String(localized: "Of"), key: "discTotal", binding: $discTotal)
+        }
+
+        HStack(spacing: 5) {
+            trackedField(String(localized: "Year"), key: "year", binding: $year)
+            trackedField(String(localized: "Orig"), key: "originalYear", binding: $originalYear)
+            trackedField("BPM", key: "bpm", binding: $bpm)
+            trackedField(String(localized: "Key"), key: "musicalKey", binding: $musicalKey)
+        }
+    }
+
+    @ViewBuilder
+    private var coreMetadataLowerRows: some View {
+        trackedField(String(localized: "Release Date"), key: "releaseDate", binding: $releaseDate)
+        trackedField(String(localized: "Grouping"), key: "grouping", binding: $grouping)
+        trackedField(String(localized: "Record Label"), key: "recordLabel", binding: $recordLabel)
+        trackedField(String(localized: "Catalog #"), key: "catalogNumber", binding: $catalogNumber)
+        trackedField(String(localized: "Comment"), key: "comment", binding: $comment)
+
+        multiValueEditor(title: String(localized: "Moods"), key: "moods", values: $moods)
+
+        HStack(spacing: 14) {
+            let compMixed = mixedFields.contains("isCompilation") && !dirtyFields.contains("isCompilation")
+            let gapMixed = mixedFields.contains("isGapless") && !dirtyFields.contains("isGapless")
+            Toggle(compMixed ? "Compilation (Mixed)" : "Compilation", isOn: Binding(
+                get: { isCompilation },
+                set: { isCompilation = $0; dirtyFields.insert("isCompilation") }
+            ))
+            Toggle(gapMixed ? "Gapless (Mixed)" : "Gapless", isOn: Binding(
+                get: { isGapless },
+                set: { isGapless = $0; dirtyFields.insert("isGapless") }
+            ))
+        }
+        .accentCheckbox()
+        .font(.caption)
+    }
+
+    private var classicalSection: some View {
+        DisclosureGroup("Classical", isExpanded: $showClassical) {
+            VStack(alignment: .leading, spacing: 7) {
+                multiValueEditor(title: String(localized: "Composers"), key: "composers", values: $composers)
+                trackedField(String(localized: "Work"), key: "work", binding: $work)
+                trackedField(String(localized: "Movement"), key: "movement", binding: $movement)
+                HStack(spacing: 5) {
+                    trackedField(String(localized: "Mvt #"), key: "movementNumber", binding: $movementNumber)
+                    trackedField(String(localized: "Mvt Total"), key: "movementTotal", binding: $movementTotal)
+                }
+                multiValueEditor(title: String(localized: "Conductors"), key: "conductors", values: $conductors)
+                multiValueEditor(title: String(localized: "Performers"), key: "performers", values: $performers)
+                trackedField(String(localized: "Orchestra"), key: "orchestra", binding: $orchestra)
+            }
+            .padding(.top, 5)
+        }
+        .font(.caption.weight(.semibold))
+    }
+
+    private var sortTagsSection: some View {
+        DisclosureGroup("Sort Tags", isExpanded: $showSortTags) {
+            VStack(alignment: .leading, spacing: 7) {
+                trackedField(String(localized: "Sort Title"), key: "sortTitle", binding: $sortTitle)
+                trackedField(String(localized: "Sort Artist"), key: "sortArtist", binding: $sortArtist)
+                trackedField(String(localized: "Sort Album"), key: "sortAlbum", binding: $sortAlbum)
+                trackedField(String(localized: "Sort Album Artist"), key: "sortAlbumArtist", binding: $sortAlbumArtist)
+                trackedField(String(localized: "Sort Composer"), key: "sortComposer", binding: $sortComposer)
+            }
+            .padding(.top, 5)
+        }
+        .font(.caption.weight(.semibold))
+    }
+
+    private var customFieldsSection: some View {
+        DisclosureGroup("Custom Fields (\(customRows.count))", isExpanded: $showCustomFields) {
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach($customRows) { $row in
+                    let customKey = "custom:\(row.key)"
+                    let isCustomMixed = mixedFields.contains(customKey) && !dirtyFields.contains(customKey)
+                    HStack(spacing: 4) {
+                        Text(row.key)
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundStyle(palette.secondaryInk)
+                            .frame(width: 84, alignment: .leading)
+                            .lineLimit(1)
+                        TextField(isCustomMixed ? "<Multiple Values>" : "Value", text: Binding(
+                            get: { row.value },
+                            set: {
+                                row.value = $0
+                                dirtyFields.insert(customKey)
+                            }
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .accessibilityLabel("Custom field \(row.key)")
+                        .onSubmit { submitEditsIfDirty() }
+
+                        Button {
+                            let key = row.key
+                            customRows.removeAll { $0.id == row.id }
+                            removedCustomKeys.insert(key)
+                            dirtyFields.insert("custom:\(key)")
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .font(.caption)
+                                .foregroundStyle(palette.secondaryInk)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove custom field \(row.key)")
+                    }
+                }
+
+                HStack(spacing: 4) {
+                    TextField("KEY", text: $newCustomKey)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .font(.system(.caption2, design: .monospaced))
+                        .frame(width: 88)
+                        .accessibilityLabel("New custom field key")
+                        .onSubmit { addCustomFieldRow() }
+                    TextField("Value (semicolon separated)", text: $newCustomValue)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .accessibilityLabel("New custom field value")
+                        .onSubmit { addCustomFieldRow() }
+                    Button {
+                        addCustomFieldRow()
+                    } label: {
+                        Image(systemName: "plus.circle")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(palette.accentText)
+                    .disabled(newCustomKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityLabel("Add custom field")
+                }
+                .padding(.top, 2)
+            }
+            .padding(.top, 5)
+        }
+        .font(.caption.weight(.semibold))
     }
 
     @ViewBuilder
@@ -1495,7 +1604,11 @@ private struct InspectorTagsEditorTab: View {
     }
 
     private func restore(from s: InspectorTagsDraftSnapshot) {
+        let previousHeld = heldTracks
         heldTracks = s.heldTracks
+        if !LongLists.isSame(previousHeld, s.heldTracks) {
+            LongLists.letGo(previousHeld)
+        }
         dirtyFields = s.dirtyFields
         mixedFields = s.mixedFields
         addedMultiValues = s.addedMultiValues
@@ -1541,7 +1654,10 @@ private struct InspectorTagsEditorTab: View {
         removedCustomKeys = s.removedCustomKeys
         awaitsValues = false
         if SelectionValuesReader.isLong(s.heldTracks) {
-            valuesReader.read(s.heldTracks) { longSelectionStats = $0.stats }
+            valuesReader.read(s.heldTracks) {
+                longSelectionStats = $0.stats
+                longCueFacts = $0.cueFacts
+            }
         }
     }
 
@@ -1778,8 +1894,12 @@ private struct InspectorTagsEditorTab: View {
     /// Shows the tags of `newTracks`. The values of a very long selection come a moment later; when other songs were
     /// shown before, the fields are empty and locked until then, so nothing can be saved over tags nobody has seen.
     private func load(_ newTracks: [Track], clearsFields: Bool = false) {
-        let areOtherSongs = !SharedTrackValues.areSameSongs(newTracks, heldTracks)
+        let previousHeld = heldTracks
+        let areOtherSongs = !SharedTrackValues.areSameSongs(newTracks, previousHeld)
         heldTracks = newTracks
+        if !LongLists.isSame(previousHeld, newTracks) {
+            LongLists.letGo(previousHeld)
+        }
         if areOtherSongs {
             loadedSelectionCount += 1
             newCustomKey = ""
@@ -1851,6 +1971,7 @@ private struct InspectorTagsEditorTab: View {
         rating = values.rating
         isLoved = values.isLoved
         longSelectionStats = values.stats
+        longCueFacts = values.cueFacts
         customRows = values.customFields.map { CustomRow(key: $0.key, value: $0.value) }
     }
 
