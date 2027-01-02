@@ -289,7 +289,34 @@ extension LibraryDatabase {
     // MARK: What the list needs
 
     /// One page of rows, and the number of all rows when it is known anyway.
-    func trackRows(_ request: TrackListRequest, offset: Int, limit: Int) throws -> (rows: [TrackRowSummary], total: Int?) {
+    nonisolated func trackRows(_ request: TrackListRequest, offset: Int, limit: Int) async throws -> (rows: [TrackRowSummary], total: Int?) {
+        guard limit > 0 else { return ([], nil) }
+        let start = max(0, offset)
+        let order = Self.rowOrder(for: request.sort)
+        let trimmed = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isQuick = order.source == .index || (order.source == .indexedGroups && start < 5_000)
+        if trimmed.isEmpty, request.sourceID == nil, order.source != .sorting, !request.sort.field.hasPrefix("virtual:") {
+            let hasCachedOrder = request.snapshot.flatMap { snap in
+                rowCacheLock.withLock {
+                    $0.order(for: TrackRowCache.OrderKey(sort: request.sort, virtualTags: [], snapshot: snap.order))
+                }
+            } != nil
+            if !hasCachedOrder, isQuick {
+                if let result = try await performConcurrentRead({ handle -> (rows: [TrackRowSummary], total: Int?) in
+                    let page = try Self.rowNumbers(using: handle, sql: Self.pageSQL(for: request.sort)) { stmt in
+                        sqlite3_bind_int64(stmt, 1, Int64(limit))
+                        sqlite3_bind_int64(stmt, 2, Int64(start))
+                    }
+                    return (try Self.rowSummaries(using: handle, rows: page), nil)
+                }) {
+                    return result
+                }
+            }
+        }
+        return try await trackRowsOnActor(request, offset: offset, limit: limit)
+    }
+
+    private func trackRowsOnActor(_ request: TrackListRequest, offset: Int, limit: Int) throws -> (rows: [TrackRowSummary], total: Int?) {
         guard limit > 0 else { return ([], nil) }
         let start = max(0, offset)
         let order = Self.rowOrder(for: request.sort)
@@ -310,7 +337,22 @@ extension LibraryDatabase {
         return (try rowSummaries(rows[start..<min(rows.count, start + limit)]), rows.count)
     }
 
-    func trackCount(_ request: TrackListRequest) throws -> Int {
+    nonisolated func trackCount(_ request: TrackListRequest) async throws -> Int {
+        let trimmed = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty, request.sourceID == nil {
+            if let count = try await performConcurrentRead({ handle -> Int in
+                let stats = try Self.rowNumbers(using: handle, sql: "SELECT total_tracks FROM library_stats_totals WHERE singleton = 1 AND initialized = 1;")
+                if let total = stats.first { return Int(total) }
+                let counted = try Self.rowNumbers(using: handle, sql: "SELECT COUNT(*) FROM tracks;")
+                return Int(counted.first ?? 0)
+            }) {
+                return count
+            }
+        }
+        return try await trackCountOnActor(request)
+    }
+
+    private func trackCountOnActor(_ request: TrackListRequest) throws -> Int {
         if let rows = try matchingRows(request) { return rows.count }
         let stats = try rowNumbers("SELECT total_tracks FROM library_stats_totals WHERE singleton = 1 AND initialized = 1;")
         return try stats.first.map(Int.init) ?? fetchTrackCount()
@@ -536,16 +578,20 @@ extension LibraryDatabase {
         return try fetchTracks(ids: ids)
     }
 
-    private func rowSummaries(_ rows: some Collection<Int64>) throws -> [TrackRowSummary] {
+    private nonisolated static func rowSummaries(using handle: OpaquePointer, rows: some Collection<Int64>) throws -> [TrackRowSummary] {
         guard !rows.isEmpty else { return [] }
         var found: [Int64: TrackRowSummary] = [:]
         found.reserveCapacity(rows.count)
         let list = rows.map(String.init).joined(separator: ",")
-        try step(prepare("SELECT \(Self.trackRowSummarySelectColumnsSQL) FROM tracks t WHERE t.rowid IN (\(list));")) {
+        try step(using: handle, Self.prepare(handle, sql: "SELECT \(Self.trackRowSummarySelectColumnsSQL) FROM tracks t WHERE t.rowid IN (\(list));")) {
             let (row, summary) = Self.readTrackRowSummary(from: $0)
             found[row] = summary
         }
         return rows.compactMap { found[$0] }
+    }
+
+    private func rowSummaries(_ rows: some Collection<Int64>) throws -> [TrackRowSummary] {
+        try Self.rowSummaries(using: try requireHandle(), rows: rows)
     }
 
     private func trackIDs(of rows: [Int64]) throws -> [UUID] {
@@ -570,12 +616,16 @@ extension LibraryDatabase {
         return found
     }
 
-    private func rowNumbers(_ sql: String, bind: (OpaquePointer) -> Void = { _ in }) throws -> [Int64] {
-        let stmt = try prepare(sql)
+    private nonisolated static func rowNumbers(using handle: OpaquePointer, sql: String, bind: (OpaquePointer) -> Void = { _ in }) throws -> [Int64] {
+        let stmt = try Self.prepare(handle, sql: sql)
         bind(stmt)
         var rows: [Int64] = []
-        try step(stmt) { rows.append(sqlite3_column_int64($0, 0)) }
+        try step(using: handle, stmt) { rows.append(sqlite3_column_int64($0, 0)) }
         return rows
+    }
+
+    private func rowNumbers(_ sql: String, bind: (OpaquePointer) -> Void = { _ in }) throws -> [Int64] {
+        try Self.rowNumbers(using: try requireHandle(), sql: sql, bind: bind)
     }
 
     /// Reads the row number and `columns` of the given rows, or of all rows for nil.
@@ -594,7 +644,7 @@ extension LibraryDatabase {
     }
 
     /// Runs a statement to its end and closes it. Stops when nobody waits for the answer any more.
-    private func step(_ stmt: OpaquePointer, _ body: (OpaquePointer) throws -> Void) throws {
+    private nonisolated static func step(using handle: OpaquePointer, _ stmt: OpaquePointer, _ body: (OpaquePointer) throws -> Void) throws {
         defer { sqlite3_finalize(stmt) }
         var steps = 0
         while true {
@@ -603,8 +653,13 @@ extension LibraryDatabase {
             switch sqlite3_step(stmt) {
             case SQLITE_ROW: try body(stmt)
             case SQLITE_DONE: return
-            case let code: throw SonoKeepError.databaseError("Reading the track list failed (code \(code)): \(Self.errorMessage(try requireHandle()))")
+            case let code: throw SonoKeepError.databaseError("Reading the track list failed (code \(code)): \(Self.errorMessage(handle))")
             }
         }
+    }
+
+    /// Runs a statement to its end and closes it. Stops when nobody waits for the answer any more.
+    private func step(_ stmt: OpaquePointer, _ body: (OpaquePointer) throws -> Void) throws {
+        try Self.step(using: try requireHandle(), stmt, body)
     }
 }

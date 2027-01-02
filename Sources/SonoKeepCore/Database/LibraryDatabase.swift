@@ -81,31 +81,40 @@ public actor LibraryDatabase {
 
     private struct SQLiteHandleBox: @unchecked Sendable {
         var handle: SendableSQLiteHandle?
+        /// Dedicated read-only WAL connection so UI clicks never queue behind scan writes.
+        var readHandle: SendableSQLiteHandle?
         /// File of the scratch database that holds removed songs until the library is closed (see `removeTracksKeepingRecord`).
         var removalStore: URL?
 
-        /// Hands the connection and its scratch file over to be closed and deleted.
-        mutating func takeForClosing() -> (handle: SendableSQLiteHandle, removalStore: URL?)? {
+        /// Hands the connections and scratch file over to be closed and deleted.
+        mutating func takeForClosing() -> (handle: SendableSQLiteHandle, readHandle: SendableSQLiteHandle?, removalStore: URL?)? {
             guard let handle else { return nil }
             defer {
                 self.handle = nil
+                self.readHandle = nil
                 removalStore = nil
             }
-            return (handle, removalStore)
+            return (handle, readHandle, removalStore)
         }
     }
 
-    private nonisolated let handleLock = OSAllocatedUnfairLock(initialState: SQLiteHandleBox(handle: nil))
+    private nonisolated let handleLock = OSAllocatedUnfairLock(initialState: SQLiteHandleBox(handle: nil, readHandle: nil))
     /// Everything the actor does runs on this queue, so `closeSynchronously()` can wait for the job in progress.
     private nonisolated let queue = DispatchSerialQueue(label: "audio.sonokeep.library-database")
+    /// Dedicated serial queue for the read-only WAL connection so reads run concurrently with writes.
+    private nonisolated let readQueue = DispatchSerialQueue(label: "audio.sonokeep.library-database.read")
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
     private var transactionDepth: Int = 0
     /// A change failed although the indexes by name had been taken away for it: the file is really damaged.
     private var isMalformed = false
-    /// Row lists of the last searches in large libraries.
-    internal var rowCache = TrackRowCache()
+    /// Row lists of the last searches in large libraries (lock-protected so WAL reads share it safely).
+    internal nonisolated let rowCacheLock = OSAllocatedUnfairLock(initialState: TrackRowCache())
+    internal var rowCache: TrackRowCache {
+        get { rowCacheLock.withLock { $0 } }
+        set { rowCacheLock.withLock { $0 = newValue } }
+    }
     /// Numbers the removals that can be undone; 0 until the scratch database for them is attached.
     internal var removalCount = 0
 
@@ -132,7 +141,46 @@ public actor LibraryDatabase {
             guard Self.carryOver(url, began: began) else { throw error }
             opened = try Self.open(url)
         }
-        handleLock.withLock { $0.handle = opened }
+        let reader: SendableSQLiteHandle? = Self.isWALMode(opened.pointer) ? Self.openReadOnly(url) : nil
+        handleLock.withLock {
+            $0.handle = opened
+            $0.readHandle = reader
+        }
+    }
+
+    private static func isWALMode(_ handle: OpaquePointer) -> Bool {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, "PRAGMA journal_mode;", -1, &stmt, nil) == SQLITE_OK, let stmt else {
+            return false
+        }
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return false }
+        return columnString(stmt, 0).lowercased() == "wal"
+    }
+
+    private static func openReadOnly(_ url: URL) -> SendableSQLiteHandle? {
+        var handle: OpaquePointer?
+        let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX
+        guard sqlite3_open_v2(url.path, &handle, flags, nil) == SQLITE_OK, let opened = handle else {
+            if let handle { sqlite3_close_v2(handle) }
+            return nil
+        }
+        do {
+            try registerMacLocalizedCollation(on: opened)
+            for pragma in [
+                "PRAGMA query_only = ON;",
+                "PRAGMA busy_timeout = 5000;",
+                "PRAGMA temp_store = MEMORY;",
+                "PRAGMA mmap_size = 268435456;",
+                "PRAGMA cache_size = -16384;"
+            ] {
+                try executeRaw(opened, sql: pragma)
+            }
+            return SendableSQLiteHandle(pointer: opened)
+        } catch {
+            sqlite3_close_v2(opened)
+            return nil
+        }
     }
 
     private static func open(_ url: URL) throws -> SendableSQLiteHandle {
@@ -188,6 +236,7 @@ public actor LibraryDatabase {
 
     deinit {
         guard let open = handleLock.withLock({ $0.takeForClosing() }) else { return }
+        if let reader = open.readHandle { sqlite3_close_v2(reader.pointer) }
         sqlite3_close_v2(open.handle.pointer)
         if let file = open.removalStore { try? FileManager.default.removeItem(at: file) }
     }
@@ -220,12 +269,44 @@ public actor LibraryDatabase {
 
     /// Only on `queue`: nothing else may be using the connection.
     private nonisolated func closeConnection() {
+        // Drain any in-flight concurrent WAL read and close the reader handle BEFORE checkpointing WAL.
+        readQueue.sync {
+            if let reader = handleLock.withLock({ box -> SendableSQLiteHandle? in
+                let r = box.readHandle
+                box.readHandle = nil
+                return r
+            }) {
+                sqlite3_close_v2(reader.pointer)
+            }
+        }
         guard let open = handleLock.withLock({ $0.takeForClosing() }) else { return }
+        if let reader = open.readHandle { sqlite3_close_v2(reader.pointer) }
         if !isInMemory {
             sqlite3_wal_checkpoint_v2(open.handle.pointer, "main", SQLITE_CHECKPOINT_TRUNCATE, nil, nil)
         }
         sqlite3_close_v2(open.handle.pointer)
         if let file = open.removalStore { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// Runs a pure read-only SQLite operation on the dedicated WAL read connection without queuing behind actor writes.
+    /// Returns `nil` for in-memory or non-WAL databases so the caller falls back to the actor's writer connection.
+    internal nonisolated func performConcurrentRead<T: Sendable>(
+        _ work: @Sendable @escaping (OpaquePointer) throws -> T
+    ) async throws -> T? {
+        guard !isInMemory, handleLock.withLock({ $0.readHandle != nil }) else { return nil }
+        return try await withCheckedThrowingContinuation { continuation in
+            readQueue.async { [self] in
+                guard let reader = handleLock.withLock({ $0.readHandle }) else {
+                    continuation.resume(throwing: SonoKeepError.databaseError("Database connection is closed"))
+                    return
+                }
+                do {
+                    continuation.resume(returning: try work(reader.pointer))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
     }
 
     /// Remembers the scratch file so that closing the library deletes it.
@@ -2217,14 +2298,17 @@ public actor LibraryDatabase {
         try Self.executeRaw(handle, sql: sql)
     }
 
-    internal func prepare(_ sql: String) throws -> OpaquePointer {
-        let handle = try requireHandle()
+    internal nonisolated static func prepare(_ handle: OpaquePointer, sql: String) throws -> OpaquePointer {
         var stmt: OpaquePointer?
         let rc = sqlite3_prepare_v2(handle, sql, -1, &stmt, nil)
         guard rc == SQLITE_OK, let prepared = stmt else {
             throw SonoKeepError.databaseError("SQLite prepare failed: \(Self.errorMessage(handle)) [SQL: \(sql)]")
         }
         return prepared
+    }
+
+    internal func prepare(_ sql: String) throws -> OpaquePointer {
+        try Self.prepare(try requireHandle(), sql: sql)
     }
 
     /// Inside another transaction this can be undone alone, which copies every page it changes. `joins` spares that when
