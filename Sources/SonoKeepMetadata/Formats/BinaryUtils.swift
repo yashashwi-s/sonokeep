@@ -295,6 +295,18 @@ internal enum TagParseHelpers {
         return n
     }
 
+    /// A believable tempo in beats per minute (1...999), or nil when zero, negative, non-finite, or >= 1000.
+    /// Above 999 BPM (~16.7 Hz) pulses cross the pitch-fusion threshold and cease to be a musical beat.
+    static func believableBPM(_ raw: String) -> Int? {
+        guard let d = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)), d.isFinite else { return nil }
+        return believableBPM(Int(clamped: d.rounded()))
+    }
+
+    static func believableBPM(_ bpm: Int?) -> Int? {
+        guard let bpm, (1...999).contains(bpm) else { return nil }
+        return bpm
+    }
+
     static func parsePair(_ raw: String) -> (Int?, Int?) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (nil, nil) }

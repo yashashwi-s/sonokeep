@@ -112,7 +112,7 @@ public enum VorbisCommentCodec {
             case "LABEL", "ORGANIZATION", "PUBLISHER":
                 if !trimmed.isEmpty { track.recordLabel = trimmed }
             case "BPM", "TEMPO":
-                if let d = Double(trimmed) { track.bpm = Int(clamped: d.rounded()) }
+                if let bpm = TagParseHelpers.believableBPM(trimmed) { track.bpm = bpm }
             case "INITIALKEY", "KEY":
                 if !trimmed.isEmpty { track.musicalKey = trimmed }
             case "COMPILATION":

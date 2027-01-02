@@ -590,8 +590,8 @@ public enum ID3TagCodec {
                 }
             case "TBPM":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first,
-                   let d = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                    track.bpm = Int(clamped: d.rounded())
+                   let bpm = TagParseHelpers.believableBPM(raw) {
+                    track.bpm = bpm
                 }
             case "TKEY":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {

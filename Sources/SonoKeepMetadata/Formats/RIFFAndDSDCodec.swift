@@ -1532,7 +1532,7 @@ public enum RIFFAndDSDCodec {
         case "WM/PUBLISHER": track.recordLabel = strVal
         case "WM/ISRC": track.isrc = strVal
         case "WM/BEATS PER MINUTE", "WM/BEATSPERMINUTE":
-            if let bpm = Int(strVal) { track.bpm = bpm }
+            if let bpm = TagParseHelpers.believableBPM(strVal) { track.bpm = bpm }
         case "WM/INITIALKEY": track.musicalKey = strVal
         case "WM/CONTENTGROUPDESCRIPTION": track.grouping = strVal
         case "WM/LYRICS": track.lyricsPlain = strVal

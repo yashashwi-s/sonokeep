@@ -722,7 +722,7 @@ public enum MP4TagCodec {
             case "cprt":
                 if let s = utf8Strings().first { track.copyright = s }
             case "tmpo":
-                if let bpm = firstInt(), bpm > 0 { track.bpm = bpm }
+                if let bpm = TagParseHelpers.believableBPM(firstInt()) { track.bpm = bpm }
             case "cpil":
                 if let v = firstInt() { track.isCompilation = (v != 0) }
             case "pgap":

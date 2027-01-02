@@ -59,7 +59,7 @@ public extension Track {
         artworkHeight = whole(artworkHeight, upTo: 1_000_000)
         year = year.flatMap { (1000...2100).contains($0) ? $0 : nil }
         originalYear = originalYear.flatMap { (1000...2100).contains($0) ? $0 : nil }
-        bpm = optional(bpm, upTo: 9_999)
+        bpm = bpm.flatMap { (1...999).contains($0) ? $0 : nil }
         dynamicRangeDR = optional(dynamicRangeDR, upTo: 1_000)
         trackNumber = trackNumber.flatMap { (1...9_999).contains($0) ? $0 : nil }
         trackTotal = trackTotal.flatMap { (1...9_999).contains($0) ? $0 : nil }

@@ -595,7 +595,7 @@ public enum APEv2Codec {
             case "CATALOGNUMBER", "CATALOG": track.catalogNumber = first
             case "LABEL", "PUBLISHER": track.recordLabel = first
             case "BPM":
-                if let d = Double(first) { track.bpm = Int(clamped: d.rounded()) }
+                if let bpm = TagParseHelpers.believableBPM(first) { track.bpm = bpm }
             case "INITIALKEY", "KEY": track.musicalKey = first
             case "COMPILATION": track.isCompilation = TagParseHelpers.parseBoolFlag(first)
             case "GAPLESS": track.isGapless = TagParseHelpers.parseBoolFlag(first)

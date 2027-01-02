@@ -323,6 +323,33 @@ final class DamagedFileTests: XCTestCase {
         XCTAssertEqual(reread.movementTotal, 4)
     }
 
+    /// Zero, nan, negative, and >= 1000 BPM values are ignored, while fast real tempos such as 250 BPM stay.
+    func testImpossibleBPMValuesAreIgnored() throws {
+        XCTAssertEqual(TagParseHelpers.believableBPM("40"), 40)
+        XCTAssertEqual(TagParseHelpers.believableBPM("120.5"), 121)
+        XCTAssertEqual(TagParseHelpers.believableBPM("250"), 250)
+        XCTAssertEqual(TagParseHelpers.believableBPM("999"), 999)
+        for bad in ["0", "-120", "1000", "5000", "9999", "128000", "nan", "inf", "-inf", "1e99"] {
+            XCTAssertNil(TagParseHelpers.believableBPM(bad), bad)
+        }
+
+        func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            joined(Array(id.utf8), [0, 0, 0, UInt8(payload.count), 0, 0], payload)
+        }
+        for (index, raw) in ["0", "nan", "9999", "250"].enumerated() {
+            let frames = joined(
+                frame("TIT2", joined([3], Array("Song".utf8))),
+                frame("TBPM", joined([3], Array(raw.utf8)))
+            )
+            var file = joined(Array("ID3".utf8), [4, 0, 0, 0, 0, 0, UInt8(frames.count)], frames)
+            for _ in 0..<20 { file += joined([0xFF, 0xFB, 0x90, 0x64], [UInt8](repeating: 0, count: 413)) }
+            let url = tempDir.appendingPathComponent("bpm-\(index).mp3")
+            try Data(file).write(to: url)
+            let (track, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertEqual(track.bpm, raw == "250" ? 250 : nil, raw)
+        }
+    }
+
     /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
     /// Each of these used to stop the app.
     func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
