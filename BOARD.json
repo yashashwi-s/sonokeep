@@ -1,168 +1,168 @@
 {
- "area": "all",
- "updated": "2026-12-31T17:23:58Z",
- "now": "Four new warnings about copying to a drive are read twice and corrected in all six languages. Nothing else is new.",
- "limits": {
-  "at": "2026-12-31T17:22:32Z",
-  "window": 0,
-  "reset": "2026-12-31T22:20:00Z",
-  "week": 75
- },
- "cards": [
-  {
-   "id": "LANG-1",
-   "title": "German reads as if written in German",
-   "type": "polish",
-   "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 1,531 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“. Newest examples: „Needle-Drop-Hörprobe (15 s)“ → „Anspielen (15 s)“, as in the player; „Playlist gelöscht“ → „Gelöschte Playlist“; „Auf dieses Gerät übergeben“ → „An dieses Gerät übergeben“.",
-   "updated": "2026-12-25T01:24:16Z",
-   "commits": [],
-   "media": [],
-   "comments": []
+  "area": "all",
+  "updated": "2027-01-02T02:45:16Z",
+  "now": "Four new warnings about copying to a drive are read twice and corrected in all six languages. Nothing else is new.",
+  "limits": {
+    "at": "2026-12-31T17:22:32Z",
+    "window": 0,
+    "reset": "2026-12-31T22:20:00Z",
+    "week": 75
   },
-  {
-   "id": "LANG-2",
-   "title": "Spanish reads as if written in Spanish",
-   "type": "polish",
-   "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 2,515 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “Radio a partir de semillas” → “Radio a partir de tus pistas” (seeds are for gardeners); “Error de ganancia permanente en …” → “No se ha podido aplicar la ganancia permanente a …”; “CRONOLOGÍA DE SONORIDAD” → “SONORIDAD EN EL TIEMPO”; “Alcance de sincronización” → “Qué se sincroniza”; “Cargando búfer” → “Cargando”. Newest examples: “Reproducir y aleatorio” → “Reproducción aleatoria”; “DIAL ARMÓNICO” → “Rueda armónica”, as in the menu; “3 actualizadas indexadas” → “3 pistas añadidas o actualizadas”.",
-   "updated": "2026-12-25T01:24:16Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-3",
-   "title": "French reads as if written in French",
-   "type": "polish",
-   "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 1,378 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ». Newest examples: « Balayer la pochette gauche » → « Balayer la pochette à gauche » (it read as the left cover); « Rétablir » (redo) → « Annuler »; « application gratuite sur Mac » → « gratuit sur Mac ».",
-   "updated": "2026-12-25T01:24:16Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-4",
-   "title": "Japanese reads as if written in Japanese",
-   "type": "polish",
-   "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 1,886 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: 「プローブを停止」→「テスト音を停止」; 「試行差分を実行するには…」→「読み込む前に差分を確認するには…」; 「シェルフ仕上げ」→「棚の仕上げ」; 「トラベルボールト」→「持ち出しライブラリ」; 「再生を再開」→「続きを聴く」. Newest examples: 「この曲の直前」→「この曲より前」(it is all earlier songs, not one); 「%@のこの日に再生」→「%@年のこの日に再生」; the letters beside a list had three names, now always 「インデックスバー」.",
-   "updated": "2026-12-25T01:24:16Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-5",
-   "title": "Korean reads as if written in Korean",
-   "type": "polish",
-   "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 3,710 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “재생목록으로 대기열 저장” → “대기열을 플레이리스트로 저장” (it said the reverse); “잊혀진 명곡” → “잊고 있던 명곡”; “잘못된 형식의 멀티파트 업로드입니다.” → “업로드한 데이터를 읽을 수 없습니다. 다시 시도하세요.”; “로컬 소책자가 없습니다.” → “로컬 북클릿이 없습니다.”; “키 분석” → “조성 분석”. Newest examples: “현재 다음 재생 목록이 비워집니다” (the current next list) → “다음 재생 목록이 비워집니다”; “일부 일치” → “일부만 비교”; 활성화 → 켜기 on all switches.",
-   "updated": "2026-12-25T01:24:16Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-6",
-   "title": "Chinese reads as if written in Chinese",
-   "type": "polish",
-   "status": "done",
-   "note": "All of the about 10,040 texts are read three times, 2,606 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “高频循环” → “近期常听”; “继续探索” → “接着听”; “数据库读取错误” → “无法读取资料库”; “待播清单队列” → “待播清单” (it said the same thing twice); “智能平滑过渡” → “智能淡入淡出”. Newest examples: “专注合辑” → “筛选结果” (the name for a saved filter had nothing to do with concentration); “傍晚放松” → “晚间放松” (it runs until 22:00); “听力剂量” → “听力暴露量”.",
-   "updated": "2026-12-25T01:24:16Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-7",
-   "title": "Lists and checks for all six languages",
-   "type": "polish",
-   "status": "done",
-   "note": "One name for one thing in the whole app, hints that name a button by its real name, and every sentence with a name or number put into it checked in all six languages. That last check found faults no single text shows: Japanese read the name of a drive as a number of songs, Chinese and Korean counted twice. The corrections fit into the newest Mac, iPhone and sound work: about 16,400 places go in, 117 to 199 are left out because the text is not in that work. A copy of the app's own translation test finds no problem. Not proved: how the new texts look on a real screen.",
-   "updated": "2026-12-24T19:45:30Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-8",
-   "title": "Clearer English texts, words never translated, and the website",
-   "type": "polish",
-   "status": "done",
-   "note": "All English texts are read: 844 clearer ones are proposed, for example “Click to invert into NOT filter” → “Click to exclude instead”, “Dry-Run Preview” → “Preview Moves”, “Malformed multipart upload.” → “The upload could not be read. Try again.” The English in the app is not changed. 172 words were shown but never translated, for example “Various Artists” and “Seed song”; their translations are ready, but the app has to be changed to use them. 50 suggestions for the website in the six languages. All of these are lists only: the website is not changed without you.",
-   "updated": "2026-12-24T19:45:30Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-9",
-   "title": "The iPhone app promised to play DSD files, but refused them",
-   "type": "bug",
-   "status": "done",
-   "note": "Found while reading the texts: the settings and import pages promised DSD, the app refused every DSD file. The app now plays them, so the promise in the texts is true. The joined version of the whole app passed all tests on the Mac and the iPhone on 27 December.",
-   "updated": "2026-12-29T11:38:28Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-10",
-   "title": "The newest texts, and corrections that got stuck",
-   "type": "polish",
-   "status": "testing",
-   "note": "95 texts were new since the last round. All are read in the six languages, 83 corrected, for example Chinese “声音骤然中断” → “声音骤然截止” (the sound does not break off, its range ends there), French « abandonner » → « ignorer » as on the button, Korean 버리다 → 폐기. A second reader went through them and improved 11. Also found: the work that puts everything together took an earlier state of the corrections, so about 1,200 better texts could no longer get in there. The tool now recognises its own earlier texts and replaces them. Tried on copies of all five branches: no problem found. The combined work has since taken in all corrections that fit there; the 16 of this morning are in there as well now. Since then two more texts, about converted files and headphones: 6 translations improved, checked by a second reader, for example French « pour qu’aucune crête ne soit coupée » → « pour éviter l’écrêtage ». On the morning of 25 December six more new texts (tempo above 160 BPM, cutting silence, quiet listening, Wi-Fi sync stopped by the Mac): 21 translations improved, and a second reader agreed with all of them. For example Spanish “En canciones muy altas” → “En canciones con mucho volumen” (it could mean high songs), and Chinese and Korean now use the same names as the controls on that screen. The note about hearing limits said “one seventh of a week” in four languages; it now says “one seventh of the weekly limit”. On the morning of 25 December three more iPhone texts were read, for example Chinese “已在你的架上” → “唱片架上已有” (already on your shelf). Around nine o’clock on 25 December seven more new texts were read (finding keys and tempos in the queue, and why measuring on the iPhone waits): 16 translations improved, three of them once more after a second reader. For example German “Hört die Titel der Warteschlange an” → “Analysiert die Titel in der Warteschlange” (an app does not listen to songs), and the iPhone now calls the repeated passage by the same name as the player does: A–B loop. 25 December, 11:00: five more new texts are read, eight translations improved. For example the Spanish word for the 75 steps of a CD second was the one for film pictures, and Korean showed two word endings at once (“은(는)”). 25 December, 12:00: twelve more new texts are read (removing a library, replacing a preset, turning off scrobbling), 36 translations improved, and a second reader agreed with all of them. For example Spanish “escuchas pendientes” → “scrobbles pendientes”, as on the rest of that screen, and French “Supprimer…” → “Retirer…”, the same word as the button it leads to. 25 December, 13:00: 80 more new iPhone texts are read (messages of Mac Sync, scrobbling, linked folders, gestures, the music server), 111 translations corrected; second readers improved about 30 of them once more. For example German “Automatisch behaltene Musik löschen” → “Automatisch gespeicherte Musik löschen”, French « Sauter par secondes » → « Sauts en secondes », and in German, Spanish and French one message sounded as if your keys were sent to Last.fm instead of your plays. Korean now has one tone on the whole iPhone. Not seen on a real screen. The names of Apple’s switch “Media & Apple Music” could be confirmed only in Chinese; please compare on a device in the other languages when there is time. 25 December, 14:00: 24 more texts are read (the short explanations on the iPhone’s sound pages, sorting, one label on the Mac), 37 translations corrected, and a second reader had nothing against the new ones. For example French « Impossible : 2 morceaux » → « Échec : 2 morceaux », Chinese “为歌曲的精确时刻写笔记” → “为歌曲中的某一时刻添加批注”, and the German hint on the Mac now names the button by its real name, „Scannen“. The combined work has almost everything already; 11 places are still to go in there. 25 December, 15:30: one new text, the introduction to the blind listening test on the iPhone. German, Japanese and Korean are improved, and a second reader improved the Korean once more. For example German “ohne zu verraten, welche es ist” → “ohne zu verraten, welche gerade läuft”. A second try to confirm the names of Apple’s switch “Media & Apple Music” found nothing, so that is still to be compared on a device. This afternoon five more iPhone texts, 13 translations better: the Korean and Chinese messages now use the name the Album Session has on its button, and the French answer from Siri says the same as its sister message. 25 December, 17:00: three new iPhone texts about songs that come from a music server, 8 translations better, and a second reader agreed with all of them. German and Chinese now use the same word for “save” as the button („sichern“, “存储”), and Japanese spells “server” as everywhere else. On the evening of 25 December three new texts of the sound pages were read, and wording the sound work had made more exact was taken over, for example German “Pegel” → “Gain” on the equalizer.",
-   "updated": "2026-12-25T13:16:00Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-11",
-   "title": "The same word on the same screen, and words that mean two things",
-   "type": "polish",
-   "status": "done",
-   "note": "Compared every text with its twin (with and without dots, a number or “Studio Pass”) and 361 single words with all the places they appear in. 30 texts corrected. Examples: Spanish called the Layout tab of the studio “Páginas” (pages), now “Diseño”; Spanish and Korean called the loudest point of a song “rush hour”, now “Pico” and “피크”; Japanese called the corner for the mini player “再生位置” (time in the song), now “位置”; German „Titel-Radio“ → „Titelradio“; the page for changing a skin now has the same name as the button that opens it. Three English words (Filter, Scan, Match) stand in two places that need two translations; the app has to be changed for them, they are on the list. Tried on copies of all five branches: no problem found. Not done yet: a second reader has not seen these 30. A second reader has now been through these 30; one of them was changed once more in three languages.",
-   "updated": "2026-12-25T00:10:31Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-12",
-   "title": "A third reading of the whole app by new readers",
-   "type": "polish",
-   "status": "done",
-   "note": "New readers went through every text in all six languages as it will be with all corrections in: first the screens people see first, then the rest. About 500 more corrections, each checked by another reader. They mostly found what single texts do not show: one thing with two names on one screen, or a hint that calls a button by another name. Proved on copies of all six branches: everything fits, nothing changes on a second go, and a copy of the app's own translation test finds no problem. Not proved: how it looks on a real screen.",
-   "updated": "2026-12-25T00:10:31Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-13",
-   "title": "Texts that are too wide, and English words that need two translations",
-   "type": "bug",
-   "status": "todo",
-   "note": "These need a change in the app, not in the texts, so they are only listed. “Off” does not fit in two places in Spanish and French (crossfade value, distance between songs of one artist). Sixteen English words stand for two things: “Back” is the button and also the back cover, so the back cover says “Zurück”, “Atrás”, “Retour”; “Peak” is the loudest point and also your busiest hour. Five texts with numbers in them are never translated, for example “Top 0.5 dB”. The right words for all of them are ready. The widths are an estimate, not seen on a screen.",
-   "updated": "2026-12-25T00:10:31Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  },
-  {
-   "id": "LANG-14",
-   "title": "The message after a scan said “updated” for new songs, and may count songs twice",
-   "type": "bug",
-   "status": "todo",
-   "note": "After the first scan of a folder the English message says “300 updated”, although all songs are new. The other six languages already say “added or updated”. Read again on 31 December: the counting fault is real. When a drive comes back, its unchanged songs are counted twice in the total of that message. Only the message is wrong, no song is twice in the library. Because the code stands still before 1.1, both wait for the next version.",
-   "updated": "2026-12-31T17:23:58Z",
-   "commits": [],
-   "media": [],
-   "comments": []
-  }
- ],
- "replies": []
+  "cards": [
+    {
+      "id": "LANG-1",
+      "title": "German reads as if written in German",
+      "type": "polish",
+      "status": "done",
+      "note": "All of the about 10,040 texts are read three times, 1,531 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“. Newest examples: „Needle-Drop-Hörprobe (15 s)“ → „Anspielen (15 s)“, as in the player; „Playlist gelöscht“ → „Gelöschte Playlist“; „Auf dieses Gerät übergeben“ → „An dieses Gerät übergeben“.",
+      "updated": "2026-12-25T01:24:16Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-2",
+      "title": "Spanish reads as if written in Spanish",
+      "type": "polish",
+      "status": "done",
+      "note": "All of the about 10,040 texts are read three times, 2,515 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “Radio a partir de semillas” → “Radio a partir de tus pistas” (seeds are for gardeners); “Error de ganancia permanente en …” → “No se ha podido aplicar la ganancia permanente a …”; “CRONOLOGÍA DE SONORIDAD” → “SONORIDAD EN EL TIEMPO”; “Alcance de sincronización” → “Qué se sincroniza”; “Cargando búfer” → “Cargando”. Newest examples: “Reproducir y aleatorio” → “Reproducción aleatoria”; “DIAL ARMÓNICO” → “Rueda armónica”, as in the menu; “3 actualizadas indexadas” → “3 pistas añadidas o actualizadas”.",
+      "updated": "2026-12-25T01:24:16Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-3",
+      "title": "French reads as if written in French",
+      "type": "polish",
+      "status": "done",
+      "note": "All of the about 10,040 texts are read three times, 1,378 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ». Newest examples: « Balayer la pochette gauche » → « Balayer la pochette à gauche » (it read as the left cover); « Rétablir » (redo) → « Annuler »; « application gratuite sur Mac » → « gratuit sur Mac ».",
+      "updated": "2026-12-25T01:24:16Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-4",
+      "title": "Japanese reads as if written in Japanese",
+      "type": "polish",
+      "status": "done",
+      "note": "All of the about 10,040 texts are read three times, 1,886 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: 「プローブを停止」→「テスト音を停止」; 「試行差分を実行するには…」→「読み込む前に差分を確認するには…」; 「シェルフ仕上げ」→「棚の仕上げ」; 「トラベルボールト」→「持ち出しライブラリ」; 「再生を再開」→「続きを聴く」. Newest examples: 「この曲の直前」→「この曲より前」(it is all earlier songs, not one); 「%@のこの日に再生」→「%@年のこの日に再生」; the letters beside a list had three names, now always 「インデックスバー」.",
+      "updated": "2026-12-25T01:24:16Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-5",
+      "title": "Korean reads as if written in Korean",
+      "type": "polish",
+      "status": "done",
+      "note": "All of the about 10,040 texts are read three times, 3,710 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “재생목록으로 대기열 저장” → “대기열을 플레이리스트로 저장” (it said the reverse); “잊혀진 명곡” → “잊고 있던 명곡”; “잘못된 형식의 멀티파트 업로드입니다.” → “업로드한 데이터를 읽을 수 없습니다. 다시 시도하세요.”; “로컬 소책자가 없습니다.” → “로컬 북클릿이 없습니다.”; “키 분석” → “조성 분석”. Newest examples: “현재 다음 재생 목록이 비워집니다” (the current next list) → “다음 재생 목록이 비워집니다”; “일부 일치” → “일부만 비교”; 활성화 → 켜기 on all switches.",
+      "updated": "2026-12-25T01:24:16Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-6",
+      "title": "Chinese reads as if written in Chinese",
+      "type": "polish",
+      "status": "done",
+      "note": "All of the about 10,040 texts are read three times, 2,606 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “高频循环” → “近期常听”; “继续探索” → “接着听”; “数据库读取错误” → “无法读取资料库”; “待播清单队列” → “待播清单” (it said the same thing twice); “智能平滑过渡” → “智能淡入淡出”. Newest examples: “专注合辑” → “筛选结果” (the name for a saved filter had nothing to do with concentration); “傍晚放松” → “晚间放松” (it runs until 22:00); “听力剂量” → “听力暴露量”.",
+      "updated": "2026-12-25T01:24:16Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-7",
+      "title": "Lists and checks for all six languages",
+      "type": "polish",
+      "status": "done",
+      "note": "One name for one thing in the whole app, hints that name a button by its real name, and every sentence with a name or number put into it checked in all six languages. That last check found faults no single text shows: Japanese read the name of a drive as a number of songs, Chinese and Korean counted twice. The corrections fit into the newest Mac, iPhone and sound work: about 16,400 places go in, 117 to 199 are left out because the text is not in that work. A copy of the app's own translation test finds no problem. Not proved: how the new texts look on a real screen.",
+      "updated": "2026-12-24T19:45:30Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-8",
+      "title": "Clearer English texts, words never translated, and the website",
+      "type": "polish",
+      "status": "done",
+      "note": "All English texts are read: 844 clearer ones are proposed, for example “Click to invert into NOT filter” → “Click to exclude instead”, “Dry-Run Preview” → “Preview Moves”, “Malformed multipart upload.” → “The upload could not be read. Try again.” The English in the app is not changed. 172 words were shown but never translated, for example “Various Artists” and “Seed song”; their translations are ready, but the app has to be changed to use them. 50 suggestions for the website in the six languages. All of these are lists only: the website is not changed without you.",
+      "updated": "2026-12-24T19:45:30Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-9",
+      "title": "The iPhone app promised to play DSD files, but refused them",
+      "type": "bug",
+      "status": "done",
+      "note": "Found while reading the texts: the settings and import pages promised DSD, the app refused every DSD file. The app now plays them, so the promise in the texts is true. The joined version of the whole app passed all tests on the Mac and the iPhone on 27 December.",
+      "updated": "2026-12-29T11:38:28Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-10",
+      "title": "The newest texts, and corrections that got stuck",
+      "type": "polish",
+      "status": "testing",
+      "note": "95 texts were new since the last round. All are read in the six languages, 83 corrected, for example Chinese “声音骤然中断” → “声音骤然截止” (the sound does not break off, its range ends there), French « abandonner » → « ignorer » as on the button, Korean 버리다 → 폐기. A second reader went through them and improved 11. Also found: the work that puts everything together took an earlier state of the corrections, so about 1,200 better texts could no longer get in there. The tool now recognises its own earlier texts and replaces them. Tried on copies of all five branches: no problem found. The combined work has since taken in all corrections that fit there; the 16 of this morning are in there as well now. Since then two more texts, about converted files and headphones: 6 translations improved, checked by a second reader, for example French « pour qu’aucune crête ne soit coupée » → « pour éviter l’écrêtage ». On the morning of 25 December six more new texts (tempo above 160 BPM, cutting silence, quiet listening, Wi-Fi sync stopped by the Mac): 21 translations improved, and a second reader agreed with all of them. For example Spanish “En canciones muy altas” → “En canciones con mucho volumen” (it could mean high songs), and Chinese and Korean now use the same names as the controls on that screen. The note about hearing limits said “one seventh of a week” in four languages; it now says “one seventh of the weekly limit”. On the morning of 25 December three more iPhone texts were read, for example Chinese “已在你的架上” → “唱片架上已有” (already on your shelf). Around nine o’clock on 25 December seven more new texts were read (finding keys and tempos in the queue, and why measuring on the iPhone waits): 16 translations improved, three of them once more after a second reader. For example German “Hört die Titel der Warteschlange an” → “Analysiert die Titel in der Warteschlange” (an app does not listen to songs), and the iPhone now calls the repeated passage by the same name as the player does: A–B loop. 25 December, 11:00: five more new texts are read, eight translations improved. For example the Spanish word for the 75 steps of a CD second was the one for film pictures, and Korean showed two word endings at once (“은(는)”). 25 December, 12:00: twelve more new texts are read (removing a library, replacing a preset, turning off scrobbling), 36 translations improved, and a second reader agreed with all of them. For example Spanish “escuchas pendientes” → “scrobbles pendientes”, as on the rest of that screen, and French “Supprimer…” → “Retirer…”, the same word as the button it leads to. 25 December, 13:00: 80 more new iPhone texts are read (messages of Mac Sync, scrobbling, linked folders, gestures, the music server), 111 translations corrected; second readers improved about 30 of them once more. For example German “Automatisch behaltene Musik löschen” → “Automatisch gespeicherte Musik löschen”, French « Sauter par secondes » → « Sauts en secondes », and in German, Spanish and French one message sounded as if your keys were sent to Last.fm instead of your plays. Korean now has one tone on the whole iPhone. Not seen on a real screen. The names of Apple’s switch “Media & Apple Music” could be confirmed only in Chinese; please compare on a device in the other languages when there is time. 25 December, 14:00: 24 more texts are read (the short explanations on the iPhone’s sound pages, sorting, one label on the Mac), 37 translations corrected, and a second reader had nothing against the new ones. For example French « Impossible : 2 morceaux » → « Échec : 2 morceaux », Chinese “为歌曲的精确时刻写笔记” → “为歌曲中的某一时刻添加批注”, and the German hint on the Mac now names the button by its real name, „Scannen“. The combined work has almost everything already; 11 places are still to go in there. 25 December, 15:30: one new text, the introduction to the blind listening test on the iPhone. German, Japanese and Korean are improved, and a second reader improved the Korean once more. For example German “ohne zu verraten, welche es ist” → “ohne zu verraten, welche gerade läuft”. A second try to confirm the names of Apple’s switch “Media & Apple Music” found nothing, so that is still to be compared on a device. This afternoon five more iPhone texts, 13 translations better: the Korean and Chinese messages now use the name the Album Session has on its button, and the French answer from Siri says the same as its sister message. 25 December, 17:00: three new iPhone texts about songs that come from a music server, 8 translations better, and a second reader agreed with all of them. German and Chinese now use the same word for “save” as the button („sichern“, “存储”), and Japanese spells “server” as everywhere else. On the evening of 25 December three new texts of the sound pages were read, and wording the sound work had made more exact was taken over, for example German “Pegel” → “Gain” on the equalizer.",
+      "updated": "2026-12-25T13:16:00Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-11",
+      "title": "The same word on the same screen, and words that mean two things",
+      "type": "polish",
+      "status": "done",
+      "note": "Compared every text with its twin (with and without dots, a number or “Studio Pass”) and 361 single words with all the places they appear in. 30 texts corrected. Examples: Spanish called the Layout tab of the studio “Páginas” (pages), now “Diseño”; Spanish and Korean called the loudest point of a song “rush hour”, now “Pico” and “피크”; Japanese called the corner for the mini player “再生位置” (time in the song), now “位置”; German „Titel-Radio“ → „Titelradio“; the page for changing a skin now has the same name as the button that opens it. Three English words (Filter, Scan, Match) stand in two places that need two translations; the app has to be changed for them, they are on the list. Tried on copies of all five branches: no problem found. Not done yet: a second reader has not seen these 30. A second reader has now been through these 30; one of them was changed once more in three languages.",
+      "updated": "2026-12-25T00:10:31Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-12",
+      "title": "A third reading of the whole app by new readers",
+      "type": "polish",
+      "status": "done",
+      "note": "New readers went through every text in all six languages as it will be with all corrections in: first the screens people see first, then the rest. About 500 more corrections, each checked by another reader. They mostly found what single texts do not show: one thing with two names on one screen, or a hint that calls a button by another name. Proved on copies of all six branches: everything fits, nothing changes on a second go, and a copy of the app's own translation test finds no problem. Not proved: how it looks on a real screen.",
+      "updated": "2026-12-25T00:10:31Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-13",
+      "title": "Texts that are too wide, and English words that need two translations",
+      "type": "bug",
+      "status": "todo",
+      "note": "These need a change in the app, not in the texts, so they are only listed. “Off” does not fit in two places in Spanish and French (crossfade value, distance between songs of one artist). Sixteen English words stand for two things: “Back” is the button and also the back cover, so the back cover says “Zurück”, “Atrás”, “Retour”; “Peak” is the loudest point and also your busiest hour. Five texts with numbers in them are never translated, for example “Top 0.5 dB”. The right words for all of them are ready. The widths are an estimate, not seen on a screen.",
+      "updated": "2026-12-25T00:10:31Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    },
+    {
+      "id": "LANG-14",
+      "title": "The message after a scan said “updated” for new songs, and may count songs twice",
+      "type": "bug",
+      "status": "done",
+      "note": "Repaired in 1.1 on 1 January: a song that is there again is counted once, and the English message now says \"added or updated\" like the other six languages.",
+      "updated": "2027-01-02T02:45:16Z",
+      "commits": [],
+      "media": [],
+      "comments": []
+    }
+  ],
+  "replies": []
 }
